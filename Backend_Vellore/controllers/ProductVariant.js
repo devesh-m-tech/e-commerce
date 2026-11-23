@@ -77,10 +77,14 @@ export const createProductVariants = async (req, res) => {
       });
 
       if (duplicate) {
-        return res.status(409).json({
-          success: false,
-          message: "Variant combination already exists",
-        });
+        if (variantsArray.length === 1) {
+          return res.status(409).json({
+            success: false,
+            message: `Variant combination (${attributes.size || 'this variant'}) already exists`,
+          });
+        }
+        // If bulk adding multiple sizes, skip existing ones and continue creating the others
+        continue;
       }
 
       const newVariant = await ProductVariant.create({
@@ -108,6 +112,13 @@ export const createProductVariants = async (req, res) => {
       });
 
       createdVariants.push(newVariant);
+    }
+
+    if (!createdVariants.length) {
+      return res.status(409).json({
+        success: false,
+        message: "All selected variant combination(s) already exist for this product",
+      });
     }
 
     product.variants.push(...createdVariants.map((v) => v._id));

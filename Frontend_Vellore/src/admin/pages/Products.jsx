@@ -163,7 +163,7 @@ const Products = () => {
   const [variants, setVariants] = useState([]);
   const [variantLoading, setVariantLoading] = useState(false);
   const [variantFormData, setVariantFormData] = useState({
-    attributes: [{ type: "size", value: "" }], // Array of { type, value } objects
+    attributes: [{ type: "size", value: [] }], // Array of { type, value } objects
     stock: "",
     price: "",
     previousPrice: "",
@@ -1423,7 +1423,7 @@ const Products = () => {
     setVariantDialogOpen(true);
     // Reset form data when opening dialog
     setVariantFormData({
-      attributes: [{ type: "size", value: "" }],
+      attributes: [{ type: "size", value: [] }],
       stock: "",
       price: "",
       previousPrice: "",
@@ -1441,7 +1441,7 @@ const Products = () => {
   const handleAddAttribute = () => {
     setVariantFormData((prev) => ({
       ...prev,
-      attributes: [...prev.attributes, { type: "size", value: "" }],
+      attributes: [...prev.attributes, { type: "size", value: [] }],
     }));
   };
 
@@ -1465,7 +1465,7 @@ const Products = () => {
       };
       // Reset value when type changes
       if (field === "type") {
-        newAttributes[index].value = "";
+        newAttributes[index].value = value === "size" ? [] : "";
       }
       return {
         ...prev,
@@ -1579,28 +1579,31 @@ const Products = () => {
     try {
       setAddVariantLoading(true);
 
-      // Build attributes object from attributes array
-      const attributes = {};
+      // Build attributes object from attributes array (supporting multiple sizes)
+      const baseAttributes = {};
       let hasValidAttribute = false;
+      let selectedSizes = [];
 
       variantFormData.attributes.forEach((attr) => {
-        if (attr.value && attr.value.trim() !== "") {
-          hasValidAttribute = true;
-          if (attr.type === "size") {
-            attributes.size = attr.value;
-          } else if (attr.type === "color") {
-            attributes.color = attr.value;
-          } else if (attr.type === "weight") {
-            attributes.weight = attr.value;
-          } else if (attr.type === "hex") {
-            attributes.hex = attr.value;
+        if (attr.type === "size") {
+          const sizes = Array.isArray(attr.value)
+            ? attr.value.filter((s) => s && String(s).trim() !== "")
+            : (attr.value && String(attr.value).trim() !== "" ? [String(attr.value).trim()] : []);
+          if (sizes.length > 0) {
+            hasValidAttribute = true;
+            selectedSizes = sizes;
           }
+        } else if (attr.value && String(attr.value).trim() !== "") {
+          hasValidAttribute = true;
+          if (attr.type === "color") baseAttributes.color = String(attr.value).trim();
+          else if (attr.type === "weight") baseAttributes.weight = String(attr.value).trim();
+          else if (attr.type === "hex") baseAttributes.hex = String(attr.value).trim();
         }
       });
 
       // Validate that we have at least one attribute with a value
       if (!hasValidAttribute) {
-        enqueueSnackbar("Please enter at least one attribute value", {
+        enqueueSnackbar("Please select at least one size or attribute value", {
           variant: "error",
         });
         setAddVariantLoading(false);
@@ -1609,7 +1612,11 @@ const Products = () => {
 
       // Validate that each attribute type is used only once
       const usedTypes = variantFormData.attributes
-        .filter((attr) => attr.value && attr.value.trim() !== "")
+        .filter((attr) =>
+          Array.isArray(attr.value)
+            ? attr.value.length > 0
+            : Boolean(attr.value && String(attr.value).trim() !== "")
+        )
         .map((attr) => attr.type);
       const uniqueTypes = [...new Set(usedTypes)];
       if (usedTypes.length !== uniqueTypes.length) {
@@ -1625,32 +1632,55 @@ const Products = () => {
       const calculatedOffer = mrp > offerPrice ? Number((((mrp - offerPrice) / mrp) * 100).toFixed(2)) : 0;
       const offerPercent = Number(variantFormData.offer) || calculatedOffer;
 
-      const variantData = {
-        productId: selectedProductForVariant._id,
-        attributes,
-        stock: Number(variantFormData.stock),
-        price: offerPrice,
-        previousPrice: mrp,
-        offer: offerPercent,
-        status: variantFormData.status || "active",
-        pvCanonicalUrl: variantFormData.pvCanonicalUrl || "",
-        pvSchemaMarkup: variantFormData.pvSchemaMarkup || "",
-        isDefault: variantFormData.isDefault || false,
-      };
-
-      // Add optional fields only if they have values
-      if (variantFormData.min && variantFormData.min !== "") {
-        variantData.min = Number(variantFormData.min);
+      // Generate variant payloads (multi-size bulk creation)
+      let variantsToCreate = [];
+      if (selectedSizes.length > 0) {
+        variantsToCreate = selectedSizes.map((sz, idx) => ({
+          productId: selectedProductForVariant._id,
+          attributes: {
+            ...baseAttributes,
+            size: sz,
+          },
+          stock: Number(variantFormData.stock),
+          price: offerPrice,
+          previousPrice: mrp,
+          offer: offerPercent,
+          status: variantFormData.status || "active",
+          pvCanonicalUrl: variantFormData.pvCanonicalUrl || "",
+          pvSchemaMarkup: variantFormData.pvSchemaMarkup || "",
+          isDefault: idx === 0 && Boolean(variantFormData.isDefault),
+          ...(variantFormData.min && variantFormData.min !== "" ? { min: Number(variantFormData.min) } : {}),
+        }));
+      } else {
+        variantsToCreate = [
+          {
+            productId: selectedProductForVariant._id,
+            attributes: baseAttributes,
+            stock: Number(variantFormData.stock),
+            price: offerPrice,
+            previousPrice: mrp,
+            offer: offerPercent,
+            status: variantFormData.status || "active",
+            pvCanonicalUrl: variantFormData.pvCanonicalUrl || "",
+            pvSchemaMarkup: variantFormData.pvSchemaMarkup || "",
+            isDefault: Boolean(variantFormData.isDefault),
+            ...(variantFormData.min && variantFormData.min !== "" ? { min: Number(variantFormData.min) } : {}),
+          },
+        ];
       }
 
-      console.log("Variant data being sent:", variantData);
+      console.log("Variant data being sent:", variantsToCreate);
 
-      const response = await variantApi.createProductVariants([variantData]);
+      const response = await variantApi.createProductVariants(variantsToCreate);
       if (response.success) {
-        enqueueSnackbar("Variant added successfully", { variant: "success" });
+        const successMsg =
+          variantsToCreate.length > 1
+            ? `${variantsToCreate.length} variants added successfully (${selectedSizes.join(", ")})`
+            : "Variant added successfully";
+        enqueueSnackbar(successMsg, { variant: "success" });
         fetchProductVariants(selectedProductForVariant._id);
         setVariantFormData({
-          attributes: [{ type: productVariantType || "size", value: "" }],
+          attributes: [{ type: productVariantType || "size", value: [] }],
           stock: "",
           price: "",
           previousPrice: "",
@@ -3236,7 +3266,14 @@ const Products = () => {
       {variantFormData.attributes.map((attr, index) => {
         const availableTypes = ["size", "color", "weight", "hex"];
         const usedTypes = variantFormData.attributes
-          .map((a, i) => i !== index && a.value ? a.type : null)
+          .map((a, i) =>
+            i !== index &&
+            (Array.isArray(a.value)
+              ? a.value.length > 0
+              : Boolean(a.value && String(a.value).trim() !== ""))
+              ? a.type
+              : null
+          )
           .filter(Boolean);
         const availableTypesForThis = availableTypes.filter(
           (type) => !usedTypes.includes(type)
@@ -3260,27 +3297,116 @@ const Products = () => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={6} md={4}>
-              <Autocomplete
-                freeSolo
-                options={typeOptions[attr.type] || []}
-                value={attr.value || ""}
-                onChange={(event, newValue) =>
-                  handleAttributeChange(index, "value", newValue || "")
-                }
-                onInputChange={(event, newInputValue) =>
-                  handleAttributeChange(index, "value", newInputValue || "")
-                }
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    fullWidth
-                    label={`${
-                      attr.type.charAt(0).toUpperCase() + attr.type.slice(1)
-                    } Value`}
+            <Grid item xs={12} sm={7} md={6}>
+              {attr.type === "size" ? (
+                <Box>
+                  <Autocomplete
+                    multiple
+                    freeSolo
+                    options={typeOptions.size || []}
+                    value={Array.isArray(attr.value) ? attr.value : (attr.value ? [attr.value] : [])}
+                    onChange={(event, newValue) =>
+                      handleAttributeChange(index, "value", newValue || [])
+                    }
+                    renderTags={(tagValue, getTagProps) =>
+                      tagValue.map((option, tagIndex) => (
+                        <Chip
+                          key={option + tagIndex}
+                          variant="filled"
+                          size="small"
+                          label={option}
+                          {...getTagProps({ index: tagIndex })}
+                          sx={{
+                            backgroundColor: "#6D1734",
+                            color: "#ffffff",
+                            fontWeight: 600,
+                            m: 0.3,
+                            "& .MuiChip-deleteIcon": {
+                              color: "rgba(255, 255, 255, 0.85)",
+                              "&:hover": { color: "#ffffff" },
+                            },
+                          }}
+                        />
+                      ))
+                    }
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        fullWidth
+                        label="Size Values (Multi-Select)"
+                        placeholder="Click to select multiple sizes..."
+                      />
+                    )}
                   />
-                )}
-              />
+                  <Box sx={{ mt: 0.8, display: "flex", gap: 0.6, flexWrap: "wrap", alignItems: "center" }}>
+                    <Typography variant="caption" sx={{ color: "text.secondary", fontSize: "0.72rem", fontWeight: 600 }}>
+                      Quick Add:
+                    </Typography>
+                    <Chip
+                      label="+ S, M, L, XL"
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        const curr = Array.isArray(attr.value) ? attr.value : [];
+                        const next = Array.from(new Set([...curr, "S", "M", "L", "XL"]));
+                        handleAttributeChange(index, "value", next);
+                      }}
+                      sx={{ cursor: "pointer", fontSize: "0.72rem", height: 24, borderColor: "#6D1734", color: "#6D1734", fontWeight: 600 }}
+                    />
+                    <Chip
+                      label="+ XS to XXL"
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        const curr = Array.isArray(attr.value) ? attr.value : [];
+                        const next = Array.from(new Set([...curr, "XS", "S", "M", "L", "XL", "XXL"]));
+                        handleAttributeChange(index, "value", next);
+                      }}
+                      sx={{ cursor: "pointer", fontSize: "0.72rem", height: 24, borderColor: "#6D1734", color: "#6D1734", fontWeight: 600 }}
+                    />
+                    <Chip
+                      label="+ Free Size"
+                      size="small"
+                      variant="outlined"
+                      onClick={() => {
+                        handleAttributeChange(index, "value", ["Free Size"]);
+                      }}
+                      sx={{ cursor: "pointer", fontSize: "0.72rem", height: 24, borderColor: "#C5A15A", color: "#8B6B23", fontWeight: 600 }}
+                    />
+                    {Array.isArray(attr.value) && attr.value.length > 0 && (
+                      <Chip
+                        label="Clear All"
+                        size="small"
+                        color="error"
+                        variant="outlined"
+                        onClick={() => handleAttributeChange(index, "value", [])}
+                        sx={{ cursor: "pointer", fontSize: "0.72rem", height: 24 }}
+                      />
+                    )}
+                  </Box>
+                </Box>
+              ) : (
+                <Autocomplete
+                  freeSolo
+                  options={typeOptions[attr.type] || []}
+                  value={typeof attr.value === "string" ? attr.value : ""}
+                  onChange={(event, newValue) =>
+                    handleAttributeChange(index, "value", newValue || "")
+                  }
+                  onInputChange={(event, newInputValue) =>
+                    handleAttributeChange(index, "value", newInputValue || "")
+                  }
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      fullWidth
+                      label={`${
+                        attr.type.charAt(0).toUpperCase() + attr.type.slice(1)
+                      } Value`}
+                    />
+                  )}
+                />
+              )}
             </Grid>
             <Grid item xs={12} sm={2} md={2}>
               <Box sx={{ display: "flex", gap: 1, alignItems: "center", height: "100%" }}>
@@ -3678,7 +3804,7 @@ const Products = () => {
       {variantFormData.attributes.map((attr, index) => {
         const availableTypes = ["size", "color", "weight", "hex"];
         const usedTypes = variantFormData.attributes
-          .map((a, i) => i !== index && a.value ? a.type : null)
+          .map((a, i) => i !== index && (typeof a.value === "string" ? a.value.trim() : a.value) ? a.type : null)
           .filter(Boolean);
         const availableTypesForThis = availableTypes.filter(
           (type) => !usedTypes.includes(type)
@@ -3706,7 +3832,7 @@ const Products = () => {
               <Autocomplete
                 freeSolo
                 options={typeOptions[attr.type] || []}
-                value={attr.value || ""}
+                value={typeof attr.value === "string" ? attr.value : (Array.isArray(attr.value) ? attr.value[0] || "" : "")}
                 onChange={(event, newValue) =>
                   handleAttributeChange(index, "value", newValue || "")
                 }
