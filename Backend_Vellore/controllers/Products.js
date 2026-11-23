@@ -287,24 +287,32 @@ export const getAllProducts = async (req, res) => {
     // Get total count for pagination
     const totalProducts = await productModel.countDocuments(query);
 
-    // Get paginated products with variants
+    // Get paginated products with variants (optimized with lean)
     const products = await productModel
       .find(query)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
-    // Fetch variants for all products
-    const productsWithVariants = await Promise.all(
-      products.map(async (product) => {
-        const variants = await ProductVariant.find({ productId: product._id });
-        return {
-          ...product._doc,
-          pImage: product.pImage.map((img) => `${img}`),
-          variants: variants,
-        };
-      }),
-    );
+    // Fetch all variants in one single batched query instead of N+1 Promise.all loops
+    const productIds = products.map((p) => p._id);
+    const allVariants = productIds.length > 0
+      ? await ProductVariant.find({ productId: { $in: productIds } }).lean()
+      : [];
+
+    const variantMap = {};
+    for (const v of allVariants) {
+      const pId = String(v.productId);
+      if (!variantMap[pId]) variantMap[pId] = [];
+      variantMap[pId].push(v);
+    }
+
+    const productsWithVariants = products.map((product) => ({
+      ...product,
+      pImage: Array.isArray(product.pImage) ? product.pImage.map((img) => `${img}`) : [],
+      variants: variantMap[String(product._id)] || [],
+    }));
 
     res.status(200).json({
       success: true,

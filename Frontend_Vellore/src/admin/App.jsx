@@ -1,34 +1,55 @@
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { CssBaseline, ThemeProvider } from '@mui/material';
+import { CssBaseline, ThemeProvider, Box, CircularProgress } from '@mui/material';
 import { createTheme } from '@mui/material/styles';
 import { Provider } from 'react-redux';
 import { store } from './redux/store';
-import Dashboard from './pages/Dashboard';
-import Login from './pages/Login';
-import VendorDashboard from './pages/VendorDashboard';
 import Layout from './components/Layout';
-import Products from './pages/Products';
-import Categories from './pages/Categories';
-import Vendors from './pages/Vendors';
-import TransactionHistory from './pages/TransactionHistory';
-import Deals from './pages/Deals';
-import AdminUsers from './pages/AdminUsers';
-import ComboOffers from './pages/ComboOffers';
-import Orders from './pages/Orders';
-import Brands from './pages/Brands';
-import Blog from './pages/Blog';
-import Users from './pages/Users';
-import UserDetails from './pages/UserDetails';
-import Shipping from './pages/Shipping';
-import Exchanges from './pages/Exchanges';
-import Reports from './pages/Reports';
-import Banners from './pages/Banners';
-import Settings from './pages/Settings';
-import WhatsAppLogs from './pages/WhatsAppLogs';
-import Offers from './pages/Offers';
 import { SnackbarProvider } from 'notistack';
 import { OrderNotificationProvider } from './context/OrderNotificationContext';
 import './index.css';
+
+// Code-split admin pages with React.lazy for instant initial load
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Login = lazy(() => import('./pages/Login'));
+const VendorDashboard = lazy(() => import('./pages/VendorDashboard'));
+const Products = lazy(() => import('./pages/Products'));
+const Categories = lazy(() => import('./pages/Categories'));
+const Vendors = lazy(() => import('./pages/Vendors'));
+const TransactionHistory = lazy(() => import('./pages/TransactionHistory'));
+const Deals = lazy(() => import('./pages/Deals'));
+const AdminUsers = lazy(() => import('./pages/AdminUsers'));
+const ComboOffers = lazy(() => import('./pages/ComboOffers'));
+const Orders = lazy(() => import('./pages/Orders'));
+const Brands = lazy(() => import('./pages/Brands'));
+const Blog = lazy(() => import('./pages/Blog'));
+const Users = lazy(() => import('./pages/Users'));
+const UserDetails = lazy(() => import('./pages/UserDetails'));
+const Shipping = lazy(() => import('./pages/Shipping'));
+const Exchanges = lazy(() => import('./pages/Exchanges'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Banners = lazy(() => import('./pages/Banners'));
+const Settings = lazy(() => import('./pages/Settings'));
+const WhatsAppLogs = lazy(() => import('./pages/WhatsAppLogs'));
+const Offers = lazy(() => import('./pages/Offers'));
+
+const AdminLoadingFallback = () => (
+  <Box
+    sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: '60vh',
+      gap: 2,
+    }}
+  >
+    <CircularProgress sx={{ color: '#6D1734' }} size={40} />
+    <Box sx={{ fontSize: '0.85rem', color: '#6b5f5a', letterSpacing: '0.05em' }}>
+      Loading workspace...
+    </Box>
+  </Box>
+);
 
 const theme = createTheme({
   palette: {
@@ -245,6 +266,7 @@ const App = () => {
         >
           <OrderNotificationProvider>
             <Router basename="/admin">
+            <Suspense fallback={<AdminLoadingFallback />}>
             <Routes>
               {/* Auth Routes */}
               <Route
@@ -302,6 +324,7 @@ const App = () => {
               {/* Catch all route */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </Router>
           </OrderNotificationProvider>
         </SnackbarProvider>

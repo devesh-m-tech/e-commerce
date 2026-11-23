@@ -696,10 +696,13 @@ export const cancelOrder = async (req, res) => {
   }
 };
 
-// Admin: Get all orders
+// Admin: Get all orders (optimized lean query)
 export const getAllOrders = async (req, res) => {
   try {
-    const orders = await Order.find().populate("user").sort("-createdAt");
+    const orders = await Order.find()
+      .populate("user", "name email phone role")
+      .sort("-createdAt")
+      .lean();
     res.status(200).json({ success: true, orders });
   } catch (error) {
     res.status(500).json({ success: false, message: "Error fetching orders" });

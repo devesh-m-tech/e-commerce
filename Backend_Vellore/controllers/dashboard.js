@@ -34,11 +34,14 @@ export const getIncomeStats = async (req, res) => {
         //     startOfYear: startOfYear.toLocaleString()
         // });
 
-        // Fetch orders with more inclusive criteria
+        // Fetch orders with more inclusive criteria (optimized with select and lean)
         const orders = await Order.find({
             orderStatus: { $in: ['CONFIRMED', 'DELIVERED', 'SHIPPED', 'DISPATCHED', 'ORDER PLACED'] },
             paymentStatus: { $in: ['COMPLETED', 'PAID', 'PENDING'] }
-        }).sort({ createdAt: -1 });
+        })
+        .select('finalAmount shippingCharges createdAt orderStatus paymentStatus')
+        .sort({ createdAt: -1 })
+        .lean();
 
         // Debug log the orders
         // console.log('Found orders:', orders.length);
@@ -255,7 +258,7 @@ export const getAdminDashboardSummary = async (req, res) => {
             Order.find({
                 createdAt: { $gte: startOfDay },
                 $or: [{ paymentStatus: 'COMPLETED' }, { paymentStatus: 'PAID' }]
-            }),
+            }).select('finalAmount').lean(),
             User.countDocuments(),
             productModel.countDocuments(),
             Order.countDocuments({ orderStatus: { $in: ['ORDER PLACED', 'PENDING'] } }),
@@ -264,9 +267,9 @@ export const getAdminDashboardSummary = async (req, res) => {
                 $expr: {
                     $lte: ['$pStock', { $ifNull: ['$lowStockThreshold', 10] }]
                 }
-            }).select('pName pSku pStock lowStockThreshold pImage pPrice').sort({ pStock: 1 }).limit(10),
-            Order.find().sort({ createdAt: -1 }).limit(5).populate('user', 'name email'),
-            Exchange.find({ status: 'PENDING' }).sort({ createdAt: -1 }).limit(5)
+            }).select('pName pSku pStock lowStockThreshold pImage pPrice').sort({ pStock: 1 }).limit(10).lean(),
+            Order.find().sort({ createdAt: -1 }).limit(5).populate('user', 'name email').lean(),
+            Exchange.find({ status: 'PENDING' }).sort({ createdAt: -1 }).limit(5).lean()
         ]);
 
         const todaySales = todayOrdersList.reduce((sum, o) => sum + (Number(o.finalAmount) || 0), 0);

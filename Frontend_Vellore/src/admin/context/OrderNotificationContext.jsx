@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { fetchOrders } from '../api/dashboardApi';
+import axiosInstance from '../api/axiosInstance';
 
 const OrderNotificationContext = createContext();
 
@@ -24,8 +24,8 @@ export const OrderNotificationProvider = ({ children }) => {
   const checkNewOrders = useCallback(async () => {
     try {
       setIsPolling(true);
-      const response = await fetchOrders();
-      const orders = response.orders || [];
+      const response = await axiosInstance.get('/order/admin/orders');
+      const orders = response.data?.orders || [];
       
       // Get the latest check time from local storage directly to avoid dependency issues
       const stored = localStorage.getItem('lastOrderCheckTime');
