@@ -79,6 +79,19 @@ export const updateVendorKYC = createAsyncThunk(
   }
 );
 
+// Async thunk for adding a payout to vendor
+export const addVendorPayout = createAsyncThunk(
+  'vendors/addPayout',
+  async ({ id, payoutData }, { rejectWithValue }) => {
+    try {
+      const response = await vendorApi.addVendorPayout(id, payoutData);
+      return { id, payouts: response.payouts, payout: response.payout };
+    } catch (error) {
+      return rejectWithValue(error);
+    }
+  }
+);
+
 const vendorSlice = createSlice({
   name: 'vendors',
   initialState: {
@@ -120,7 +133,9 @@ const vendorSlice = createSlice({
       })
       .addCase(addVendor.fulfilled, (state, action) => {
         state.loading = false;
-        state.vendors.push(action.payload);
+        if (action.payload) {
+          state.vendors.unshift(action.payload);
+        }
       })
       .addCase(addVendor.rejected, (state, action) => {
         state.loading = false;
@@ -186,6 +201,18 @@ const vendorSlice = createSlice({
       .addCase(updateVendorKYC.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      })
+      // Add vendor payout
+      .addCase(addVendorPayout.fulfilled, (state, action) => {
+        if (!action.payload) return;
+        const { id, payouts } = action.payload;
+        const vendor = state.vendors.find(v => v._id === id);
+        if (vendor) {
+          vendor.payouts = payouts;
+        }
+        if (state.selectedVendor && state.selectedVendor._id === id) {
+          state.selectedVendor.payouts = payouts;
+        }
       });
   },
 });

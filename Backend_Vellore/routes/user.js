@@ -26,6 +26,7 @@ import {
   getdeliveryinfo,
   updatedeliveryinfo,
   createDeliveryInfo,
+  deleteDeliveryInfo,
   getUsers,
   checkmobile,
   checkBalance,
@@ -87,6 +88,7 @@ router.get("/user/transactions/all", isAdminAuth, isAdmin, getAllUsersTransactio
 router.get("/delivery", getdeliveryinfo);
 router.put("/delivery/:state", updatedeliveryinfo);
 router.post("/delivery", createDeliveryInfo);
+router.delete("/delivery/:id", deleteDeliveryInfo);
 
 // Admin routes — MUST be last because /user/:userId is a catch-all parameter
 router.get("/user/all", isAdminAuth, isAdmin, getAllUsers);

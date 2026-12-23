@@ -7,7 +7,12 @@ import {
     getVendorById,
     updateVendorStatus,
     deleteVendor,
-    getVendorDashboard
+    getVendorDashboard,
+    createVendorAdmin,
+    updateVendorAdmin,
+    addVendorPayout,
+    getVendorPayouts,
+    deleteVendorPayout
 } from "../controllers/vendorController.js";
 
 import {
@@ -68,6 +73,41 @@ router.patch(
 );
 
 // Admin routes for vendor management
+router.post(
+    "/admin/new",
+    isAdminAuth,
+    isAdmin,
+    createVendorAdmin
+);
+
+router.put(
+    "/admin/:id",
+    isAdminAuth,
+    isAdmin,
+    updateVendorAdmin
+);
+
+router.post(
+    "/admin/:id/payout",
+    isAdminAuth,
+    isAdmin,
+    addVendorPayout
+);
+
+router.get(
+    "/admin/:id/payouts",
+    isAdminAuth,
+    isAdmin,
+    getVendorPayouts
+);
+
+router.delete(
+    "/admin/:id/payout/:payoutId",
+    isAdminAuth,
+    isAdmin,
+    deleteVendorPayout
+);
+
 router.get(
     "/", 
     isAdminAuth, 

@@ -32,13 +32,11 @@ import SaveIcon from '@mui/icons-material/Save';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import WallpaperIcon from '@mui/icons-material/Wallpaper';
-import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { Link } from 'react-router-dom';
 
 import AdminPageHeader from '../components/common/AdminPageHeader';
-import { getSettings, updateSettings, resetSettings, uploadHeroImage } from '../api/settingApi';
+import { getSettings, updateSettings, resetSettings } from '../api/settingApi';
 import { sendTestWhatsAppMessage, getWhatsAppStatus } from '../api/whatsappApi';
 
 const defaultFormState = {
@@ -140,11 +138,9 @@ const Settings = () => {
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [form, setForm] = useState(defaultFormState);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [uploadingImage, setUploadingImage] = useState(false);
   const [waStatus, setWaStatus] = useState(null);
   const [testPhone, setTestPhone] = useState('+91 94432 18920');
   const [sendingTest, setSendingTest] = useState(false);
-  const fileInputRef = React.useRef(null);
 
   const fetchWaStatus = async () => {
     try {
@@ -264,49 +260,6 @@ const Settings = () => {
     }));
   };
 
-  const handleHeroChange = (field, value) => {
-    setForm((prev) => ({
-      ...prev,
-      storeOperations: {
-        ...prev.storeOperations,
-        heroSection: {
-          ...(prev.storeOperations?.heroSection || defaultFormState.storeOperations.heroSection),
-          [field]: value
-        }
-      }
-    }));
-  };
-
-  const handleHeroFileUpload = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      setUploadingImage(true);
-      const res = await uploadHeroImage(file);
-      if (res?.success && res?.imageUrl) {
-        handleHeroChange('bgImage', res.imageUrl);
-        enqueueSnackbar('Hero background image uploaded successfully!', { variant: 'success' });
-      } else {
-        enqueueSnackbar(res?.message || 'Failed to upload image', { variant: 'error' });
-      }
-    } catch (err) {
-      console.error('Failed to upload hero image:', err);
-      enqueueSnackbar(err?.message || 'Error uploading image file', { variant: 'error' });
-    } finally {
-      setUploadingImage(false);
-      if (event.target) event.target.value = '';
-    }
-  };
-
-  const formatHeroPreviewUrl = (url) => {
-    if (!url) return '';
-    if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
-      return url;
-    }
-    const backendBase = SERVER_URL;
-    return `${backendBase}${url.startsWith('/') ? '' : '/'}${url}`;
-  };
-
   const handleAddressChange = (field, value) => {
     setForm((prev) => ({
       ...prev,
@@ -326,6 +279,7 @@ const Settings = () => {
       const res = await updateSettings(form);
       if (res?.success) {
         enqueueSnackbar('E-Commerce configuration updated successfully!', { variant: 'success' });
+        window.dispatchEvent(new CustomEvent('storeSettingsUpdated', { detail: form.storeOperations }));
         if (res.data?.updatedBy) {
           setLastUpdated(res.data.updatedBy);
         }
@@ -971,294 +925,29 @@ const Settings = () => {
                     onChange={(e) => handleNestedChange('storeOperations', 'announcementBarText', e.target.value)}
                     helperText="E.g., ✨ Festive Silk Utsav: Get complimentary Silk Mark pouch on orders above ₹2,999!"
                   />
-                </Grid>
-
-                <Grid item xs={12}>
-                  <Divider sx={{ my: 2, borderColor: '#EDE2D2' }} />
-                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1, flexWrap: 'wrap', gap: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <WallpaperIcon sx={{ fontSize: 24, color: '#C5A15A' }} />
-                      <Typography variant="subtitle1" sx={{ fontFamily: '"Playfair Display", Georgia, serif', fontWeight: 700, color: '#6D1734' }}>
-                        User Portal Home Page Hero Section Background & Branding
-                      </Typography>
-                    </Box>
-                    <FormControlLabel
-                      control={
-                        <Switch
-                          checked={Boolean(form.storeOperations.heroSection?.enableCustomBg)}
-                          onChange={(e) => handleHeroChange('enableCustomBg', e.target.checked)}
-                          sx={{
-                            '& .MuiSwitch-switchBase.Mui-checked': { color: '#6D1734' },
-                            '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { backgroundColor: '#6D1734' }
-                          }}
-                        />
-                      }
-                      label={
-                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#282321' }}>
-                          Enable Custom Hero Section
-                        </Typography>
-                      }
-                    />
-                  </Box>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Change the luxury hero background wallpaper and typography shown at the very top of the customer storefront (<code>https://shrideepalayasilks.com</code>).
-                  </Typography>
-                </Grid>
-
-                {/* Live Cinema 16:9 Aspect Ratio Preview */}
-                <Grid item xs={12}>
-                  <Box sx={{ mb: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#282321', display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                      <PhotoLibraryIcon sx={{ fontSize: 18, color: '#C5A15A' }} />
-                      Live Storefront Hero Preview
-                    </Typography>
-                    <Chip
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1.5 }}>
+                    <Button
+                      variant="contained"
                       size="small"
-                      label="16:9 Widescreen Cinema Preview"
+                      startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
+                      onClick={handleSave}
+                      disabled={saving}
                       sx={{
-                        height: 20,
-                        fontSize: '0.68rem',
+                        bgcolor: '#6D1734',
+                        color: '#FFF',
+                        px: 2.5,
+                        py: 0.8,
                         fontWeight: 600,
-                        bgcolor: 'rgba(197, 161, 90, 0.15)',
-                        color: '#6D1734',
-                        border: '1px solid rgba(197, 161, 90, 0.35)',
-                      }}
-                    />
-                  </Box>
-
-                  <Paper
-                    sx={{
-                      position: 'relative',
-                      width: '100%',
-                      height: { xs: 220, sm: 280, md: 340 },
-                      borderRadius: '8px',
-                      overflow: 'hidden',
-                      border: '2px solid #EDE2D2',
-                      bgcolor: '#141110',
-                      boxShadow: '0 8px 24px rgba(40, 10, 20, 0.12)',
-                    }}
-                  >
-                    {/* Background Image */}
-                    <Box
-                      component="img"
-                      src={formatHeroPreviewUrl(form.storeOperations.heroSection?.bgImage)}
-                      alt="Hero Preview"
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1920&q=85';
-                      }}
-                      sx={{
-                        position: 'absolute',
-                        inset: 0,
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        objectPosition: 'center 38%',
-                        transition: 'all 0.5s ease',
-                      }}
-                    />
-
-                    {/* Radial Luxury Scrim */}
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        inset: 0,
-                        background: 'radial-gradient(circle at 50% 35%, rgba(20, 17, 16, 0.25) 0%, rgba(20, 17, 16, 0.85) 100%)',
-                      }}
-                    />
-
-                    {/* Preview Content Overlay */}
-                    <Box
-                      sx={{
-                        position: 'absolute',
-                        inset: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        p: 3,
-                        textAlign: 'center',
-                        color: '#FFFFFF',
+                        fontSize: '13px',
+                        textTransform: 'none',
+                        letterSpacing: '0.02em',
+                        boxShadow: '0 3px 10px rgba(109, 23, 52, 0.25)',
+                        '&:hover': { bgcolor: '#531127' }
                       }}
                     >
-                      {form.storeOperations.heroSection?.tag && (
-                        <Chip
-                          label={form.storeOperations.heroSection.tag}
-                          size="small"
-                          sx={{
-                            mb: 1.5,
-                            bgcolor: 'rgba(197, 161, 90, 0.25)',
-                            color: '#F4D086',
-                            border: '1px solid rgba(197, 161, 90, 0.6)',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            letterSpacing: '0.12em',
-                            textTransform: 'uppercase',
-                          }}
-                        />
-                      )}
-
-                      <Typography
-                        variant="h4"
-                        sx={{
-                          fontFamily: '"Playfair Display", Georgia, serif',
-                          fontWeight: 700,
-                          fontSize: { xs: '1.25rem', sm: '1.75rem', md: '2.1rem' },
-                          color: '#FFFFFF',
-                          mb: 1,
-                          textShadow: '0 2px 10px rgba(0,0,0,0.6)',
-                        }}
-                      >
-                        {form.storeOperations.heroSection?.title || 'Nice Summer Collection'}
-                      </Typography>
-
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          color: 'rgba(255, 255, 255, 0.88)',
-                          maxWidth: 580,
-                          fontSize: { xs: '0.75rem', sm: '0.88rem' },
-                          mb: 2,
-                          textShadow: '0 1px 4px rgba(0,0,0,0.5)',
-                        }}
-                      >
-                        {form.storeOperations.heroSection?.subtitle || 'A Good Looking, Comfortable Traditional Collection'}
-                      </Typography>
-
-                      <Button
-                        variant="contained"
-                        size="small"
-                        sx={{
-                          bgcolor: '#C5A15A',
-                          color: '#282321',
-                          fontWeight: 700,
-                          fontSize: '0.75rem',
-                          letterSpacing: '0.08em',
-                          textTransform: 'uppercase',
-                          px: 2.5,
-                          py: 0.6,
-                          borderRadius: '2px',
-                          '&:hover': { bgcolor: '#F4D086' },
-                        }}
-                      >
-                        Explore Collection →
-                      </Button>
-                    </Box>
-                  </Paper>
-                </Grid>
-
-                {/* Upload or Image URL controls */}
-                <Grid item xs={12} sm={8}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Hero Background Image URL"
-                    value={form.storeOperations.heroSection?.bgImage || ''}
-                    onChange={(e) => handleHeroChange('bgImage', e.target.value)}
-                    helperText="Paste direct image URL or upload an image file from your device below"
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={4}>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    ref={fileInputRef}
-                    style={{ display: 'none' }}
-                    onChange={handleHeroFileUpload}
-                  />
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={uploadingImage ? <CircularProgress size={16} color="inherit" /> : <CloudUploadIcon />}
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingImage}
-                    sx={{
-                      height: '40px',
-                      borderColor: '#C5A15A',
-                      color: '#6D1734',
-                      fontWeight: 600,
-                      bgcolor: '#FFFDF9',
-                      '&:hover': { borderColor: '#6D1734', bgcolor: '#FAF7F2' }
-                    }}
-                  >
-                    {uploadingImage ? 'Uploading...' : 'Upload Image File'}
-                  </Button>
-                </Grid>
-
-                {/* Curated Luxury Presets */}
-                <Grid item xs={12}>
-                  <Box sx={{ p: 2, bgcolor: '#FAF7F2', borderRadius: '4px', border: '1px solid #EDE2D2' }}>
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#6D1734', textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', mb: 1.25 }}>
-                      Quick Select Curated Luxury Wallpapers:
-                    </Typography>
-                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleHeroChange('bgImage', 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=1920&q=85')}
-                        sx={{ fontSize: '0.75rem', borderColor: '#EDE2D2', color: '#282321', textTransform: 'none', bgcolor: '#FFF' }}
-                      >
-                        🏛️ Kanchipuram Loom
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleHeroChange('bgImage', 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=1920&q=85')}
-                        sx={{ fontSize: '0.75rem', borderColor: '#EDE2D2', color: '#282321', textTransform: 'none', bgcolor: '#FFF' }}
-                      >
-                        👑 Royal Bridal Gold
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleHeroChange('bgImage', 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=1920&q=85')}
-                        sx={{ fontSize: '0.75rem', borderColor: '#EDE2D2', color: '#282321', textTransform: 'none', bgcolor: '#FFF' }}
-                      >
-                        🦚 Festive Temple Weave
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => handleHeroChange('bgImage', 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1920&q=85')}
-                        sx={{ fontSize: '0.75rem', borderColor: '#EDE2D2', color: '#282321', textTransform: 'none', bgcolor: '#FFF' }}
-                      >
-                        🌺 Crimson Silk Drape
-                      </Button>
-                    </Box>
+                      {saving ? 'Saving...' : 'Save Announcement Header'}
+                    </Button>
                   </Box>
-                </Grid>
-
-                {/* Hero Overlay Text Controls */}
-                <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Hero Category Tag"
-                    value={form.storeOperations.heroSection?.tag || ''}
-                    onChange={(e) => handleHeroChange('tag', e.target.value)}
-                    helperText="E.g., Handloom Heritage / Bridal Atelier"
-                  />
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Hero Main Headline"
-                    value={form.storeOperations.heroSection?.title || ''}
-                    onChange={(e) => handleHeroChange('title', e.target.value)}
-                    helperText="Displayed in typewriter font effect on home page"
-                  />
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Hero Subtitle"
-                    value={form.storeOperations.heroSection?.subtitle || ''}
-                    onChange={(e) => handleHeroChange('subtitle', e.target.value)}
-                    helperText="Descriptive slogan below title"
-                  />
                 </Grid>
               </Grid>
             </Box>
@@ -1575,6 +1264,58 @@ const Settings = () => {
               </Grid>
             </Box>
           )}
+          {/* Universal Bottom Save Toolbar */}
+          <Box
+            sx={{
+              mt: 4,
+              pt: 2.5,
+              borderTop: '1px solid #EDE2D2',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 2
+            }}
+          >
+            <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+              💡 Changes will apply across the customer storefront immediately upon saving.
+            </Typography>
+            <Box sx={{ display: 'flex', gap: 1.5 }}>
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<RestartAltIcon />}
+                onClick={() => setResetDialogOpen(true)}
+                disabled={saving}
+                sx={{
+                  borderColor: '#EDE2D2',
+                  color: '#6b5f5a',
+                  '&:hover': { borderColor: '#C5A15A', bgcolor: '#FAF7F2' }
+                }}
+              >
+                Reset Defaults
+              </Button>
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
+                onClick={handleSave}
+                disabled={saving}
+                sx={{
+                  bgcolor: '#6D1734',
+                  color: '#FFF',
+                  px: 3,
+                  py: 1,
+                  fontWeight: 600,
+                  fontSize: '13px',
+                  boxShadow: '0 4px 12px rgba(109, 23, 52, 0.25)',
+                  '&:hover': { bgcolor: '#531127' }
+                }}
+              >
+                {saving ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </Box>
+          </Box>
         </Box>
       </Paper>
 

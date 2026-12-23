@@ -74,6 +74,8 @@ const getStatusIcon = (status) => {
     case "ORDER PLACED":
     case "PENDING":
       return <ShoppingCartIcon fontSize="small" />;
+    case "CONFIRMED":
+      return <CheckCircleIcon fontSize="small" />;
     case "DISPATCHED":
       return <LocalShippingIcon fontSize="small" />;
     case "DELIVERED":
@@ -96,13 +98,14 @@ const getStatusColor = (status) => {
     case "ORDER PLACED":
     case "PENDING":
       return "warning";
+    case "CONFIRMED":
+      return "info";
     case "DISPATCHED":
       return "secondary";
     case "DELIVERED":
       return "success";
     case "CANCELLED":
     case "CANCELED":
-      return "error";
     case "RETURNED":
       return "error";
     default:
@@ -117,6 +120,8 @@ const getDisplayStatus = (status) => {
   switch (statusUpper) {
     case "PENDING":
       return "ORDER PLACED";
+    case "CONFIRMED":
+      return "CONFIRMED";
     case "CANCELLED":
     case "CANCELED":
       return "CANCELLED";
@@ -134,6 +139,28 @@ const getNetPayableAmount = (order) => {
   return netAmount > 0 ? netAmount : 0;
 };
 
+// Safe helper to build variant display string
+const getVariantLabel = (item, variant) => {
+  if (item?.variantValue) {
+    return item.variantType ? `${item.variantType}: ${item.variantValue}` : item.variantValue;
+  }
+  if (!variant) return "";
+  if (variant.type && variant.size) return `${variant.type} - ${variant.size}`;
+  if (variant.type && !variant.size) return variant.type;
+  if (variant.attributes) {
+    const attrs = variant.attributes;
+    const parts = [];
+    if (attrs.size) parts.push(`Size: ${attrs.size}`);
+    if (attrs.color) parts.push(`Color: ${attrs.color}`);
+    if (attrs.weight) parts.push(`Weight: ${attrs.weight}`);
+    if (attrs.shoe) parts.push(`Shoe Size: ${attrs.shoe}`);
+    if (attrs.belt) parts.push(`Belt Size: ${attrs.belt}`);
+    if (parts.length > 0) return parts.join(", ");
+  }
+  if (variant.size) return variant.size;
+  return "";
+};
+
 const StatusOption = ({ status, selected, onClick, disabled }) => {
   const getStatusInfo = (status) => {
     switch (status) {
@@ -143,6 +170,13 @@ const StatusOption = ({ status, selected, onClick, disabled }) => {
           color: "#ed6c02", // warning color
           description: "Order is pending admin review",
           subtext: "Awaiting admin confirmation",
+        };
+      case "CONFIRMED":
+        return {
+          icon: <CheckCircleIcon />,
+          color: "#0288d1", // info color
+          description: "Order confirmed by admin",
+          subtext: "Ready for packing & dispatch",
         };
       case "DISPATCHED":
         return {
@@ -338,6 +372,7 @@ const Orders = () => {
   // Define order status options
   const orderStatusOptions = [
     "ORDER PLACED",
+    "CONFIRMED",
     "DISPATCHED",
     "DELIVERED",
     "CANCELLED",
@@ -403,54 +438,82 @@ const Orders = () => {
     setSelectedOrder(order);
     setLoadingProducts(true);
     try {
-      // Fetch details for each product in the order
-      const productDetailsPromises = order.items.map(async (item) => {
-        if (!item.product) return null;
+      const items = Array.isArray(order?.items) ? order.items : [];
+      const productDetailsMap = {};
+      const variantDetailsMap = {};
+
+      // Initialize with any already embedded product or variant details from backend
+      items.forEach((item) => {
+        if (!item) return;
+        const prodId = typeof item.product === 'object' && item.product !== null
+          ? (item.product._id ? String(item.product._id) : '')
+          : String(item.product || '');
+        if (prodId && item.productDetails) {
+          productDetailsMap[prodId] = item.productDetails;
+        }
+        const vId = item.variantId?._id || item.variantId || item.variant?._id || item.variant;
+        if (vId && item.variantDetails) {
+          variantDetailsMap[String(vId)] = item.variantDetails;
+        }
+      });
+
+      // Fetch details for any products not already populated
+      const productDetailsPromises = items.map(async (item) => {
+        if (!item?.product) return null;
+
+        const prodId = typeof item.product === 'object' && item.product !== null
+          ? (item.product._id ? String(item.product._id) : '')
+          : String(item.product || '');
+
+        if (!prodId || productDetailsMap[prodId]) {
+          return { id: prodId, data: productDetailsMap[prodId] || null };
+        }
+
+        const isCombo = Boolean(item.isCombo || prodId.startsWith("combo-") || item.variantType === "combo");
 
         try {
-          if (item.product.startsWith("combo-")) {
-            const response = await comboApi.getComboById(item.product);
-            return response.combo || null;
+          if (isCombo) {
+            const response = await comboApi.getComboById(prodId);
+            return { id: prodId, data: response?.combo || null };
           } else {
-            const response = await productApi.getProductById(item.product);
-            return response.product || null;
+            const response = await productApi.getProductById(prodId);
+            return { id: prodId, data: response?.product || null };
           }
         } catch (error) {
-          console.error("Error fetching product details:", error);
-          return null;
+          console.error("Error fetching product details for", prodId, error);
+          return { id: prodId, data: null };
         }
       });
 
       const details = await Promise.all(productDetailsPromises);
-      const productDetailsMap = {};
-      const variantDetailsMap = {};
+      details.forEach((res) => {
+        if (res && res.data && res.id) {
+          productDetailsMap[res.id] = res.data;
+        }
+      });
 
-      // Fetch variant details for each item (only for non-combo products)
-      for (let i = 0; i < order.items.length; i++) {
-        const item = order.items[i];
-        if (
-          item.product &&
-          item.variant &&
-          !item.product.startsWith("combo-")
-        ) {
+      // Fetch variant details for any item with variantId not already populated
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const prodId = typeof item.product === 'object' && item.product !== null
+          ? (item.product._id ? String(item.product._id) : '')
+          : String(item.product || '');
+        const isCombo = Boolean(item.isCombo || prodId.startsWith("combo-") || item.variantType === "combo");
+
+        const targetVariantId = item.variantId?._id || item.variantId || item.variant?._id || item.variant;
+        const vIdStr = targetVariantId ? String(targetVariantId) : '';
+
+        if (vIdStr && !isCombo && !variantDetailsMap[vIdStr]) {
           try {
-            const variantResponse = await variantApi.getVariantById(
-              item.variant
-            );
-            if (variantResponse.success) {
-              variantDetailsMap[item.variant] = variantResponse.variant;
+            const variantResponse = await variantApi.getVariantById(vIdStr);
+            if (variantResponse && (variantResponse.success || variantResponse.variant)) {
+              variantDetailsMap[vIdStr] = variantResponse.variant || variantResponse;
             }
           } catch (error) {
-            console.error("Error fetching variant details:", error);
+            console.error("Error fetching variant details for", vIdStr, error);
           }
         }
       }
-
-      details.forEach((detail, index) => {
-        if (detail && order.items[index].product) {
-          productDetailsMap[order.items[index].product] = detail;
-        }
-      });
 
       setProductDetails(productDetailsMap);
       setVariantDetails(variantDetailsMap);
@@ -606,7 +669,9 @@ const Orders = () => {
     switch (statusUpper) {
       case "ORDER PLACED":
       case "PENDING":
-        return "Order has been confirmed and is being processed";
+        return "Order has been placed and is being reviewed";
+      case "CONFIRMED":
+        return "Order has been confirmed and is ready for dispatch";
       case "DISPATCHED":
         return "Order is on the way to delivery";
       case "DELIVERED":
@@ -728,6 +793,7 @@ const Orders = () => {
 
   const totalOrdersCount = (orders || []).length;
   const placedCount = useMemo(() => (orders || []).filter(o => ['ORDER PLACED', 'PENDING'].includes((o.orderStatus || '').toUpperCase())).length, [orders]);
+  const confirmedCount = useMemo(() => (orders || []).filter(o => (o.orderStatus || '').toUpperCase() === 'CONFIRMED').length, [orders]);
   const dispatchedCount = useMemo(() => (orders || []).filter(o => (o.orderStatus || '').toUpperCase() === 'DISPATCHED').length, [orders]);
   const deliveredCount = useMemo(() => (orders || []).filter(o => (o.orderStatus || '').toUpperCase() === 'DELIVERED').length, [orders]);
   const cancelledCount = useMemo(() => (orders || []).filter(o => ['CANCELLED', 'CANCELED'].includes((o.orderStatus || '').toUpperCase())).length, [orders]);
@@ -1081,19 +1147,20 @@ const Orders = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        ${order.items
+                        ${(order.items || [])
                           .map((item) => {
-                            const productDetail = item.product
-                              ? productDetails[item.product]
-                              : null;
-                            const isCombo = item.product?.startsWith("combo-");
+                            const prodId = typeof item.product === 'object' && item.product !== null 
+                              ? (item.product._id ? String(item.product._id) : '') 
+                              : String(item.product || '');
+                            const productDetail = productDetails[prodId] || productDetails[item.product] || item.productDetails || (typeof item.product === 'object' ? item.product : null);
+                            const isCombo = Boolean(item.isCombo || prodId.startsWith("combo-") || item.variantType === "combo");
                             const productName = productDetail
                               ? isCombo
-                                ? productDetail.comboName
-                                : productDetail.pName
+                                ? productDetail.comboName || item.comboName || "Combo Package"
+                                : productDetail.pName || item.pName || "Product"
                               : isCombo
-                              ? "Combo Package"
-                              : "Product Not Found";
+                              ? item.comboName || "Combo Package"
+                              : item.pName || "Silk Saree";
 
                             return `
                             <tr>
@@ -1485,28 +1552,18 @@ const Orders = () => {
                     </tr>
                   </thead>
                   <tbody>
-                  ${selectedOrder.items
+                  ${(selectedOrder.items || [])
                     .map((item) => {
-                      const product = productDetails[item.product];
-                      const isCombo = item.product?.startsWith("combo-");
-                      const variant = variantDetails[item.variant];
-                      const rawImg = product?.pImage?.[0] || product?.image || "";
+                      const prodId = typeof item.product === 'object' && item.product !== null 
+                        ? (item.product._id ? String(item.product._id) : '') 
+                        : String(item.product || '');
+                      const product = productDetails[prodId] || productDetails[item.product] || item.productDetails || (typeof item.product === 'object' ? item.product : null);
+                      const isCombo = Boolean(item.isCombo || prodId.startsWith("combo-") || item.variantType === "combo");
+                      const vId = item.variantId?._id || item.variantId || item.variant?._id || item.variant;
+                      const variant = variantDetails[String(vId)] || item.variantDetails;
+                      const variantText = getVariantLabel(item, variant);
+                      const rawImg = product?.pImage?.[0] || product?.image || item.pImage?.[0] || item.pImage || "";
                       const img = typeof rawImg === "string" ? rawImg : rawImg?.url || "";
-                      
-                      // Build variant display text
-                      let variantText = "";
-                      if (variant) {
-                        if (variant.type) {
-                          variantText = `${variant.type}${variant.size ? ` - ${variant.size}` : ""}`;
-                        } else if (variant.attributes) {
-                          const attrs = [
-                            variant.attributes.size,
-                            variant.attributes.weight,
-                            variant.attributes.color,
-                          ].filter(Boolean).join(" ");
-                          variantText = attrs || "";
-                        }
-                      }
 
                       return `
                       <tr>
@@ -1520,8 +1577,8 @@ const Orders = () => {
                         <td>
                           ${
                             isCombo
-                              ? product?.comboName || "Combo Package"
-                              : product?.pName || "Product Not Found"
+                              ? product?.comboName || item.comboName || "Combo Package"
+                              : product?.pName || item.pName || "Silk Saree"
                           }
                           ${variantText ? `<br><small style="color: #7f8c8d;">Variant: ${variantText}</small>` : ""}
                           ${
@@ -1717,8 +1774,11 @@ const Orders = () => {
             </thead>
             <tbody>
               ${(selectedOrder.items || []).map(item => {
-                const prod = productDetails[item.product];
-                const name = prod?.pName || item.product?.pName || 'Silk Saree';
+                const prodId = typeof item.product === 'object' && item.product !== null 
+                  ? (item.product._id ? String(item.product._id) : '') 
+                  : String(item.product || '');
+                const prod = productDetails[prodId] || productDetails[item.product] || item.productDetails || (typeof item.product === 'object' ? item.product : null);
+                const name = prod?.pName || prod?.comboName || item.pName || item.comboName || 'Silk Saree';
                 return `
                   <tr>
                     <td>${name.slice(0, 22)}</td>
@@ -1784,6 +1844,7 @@ const Orders = () => {
         badges={[
           { label: 'Total Orders', count: totalOrdersCount },
           { label: 'New / Pending', count: placedCount, color: 'warning' },
+          ...(confirmedCount > 0 ? [{ label: 'Confirmed', count: confirmedCount, color: 'primary' }] : []),
           { label: 'Dispatched', count: dispatchedCount, color: 'info' },
           { label: 'Delivered', count: deliveredCount, color: 'success' },
           ...(cancelledCount > 0 ? [{ label: 'Cancelled', count: cancelledCount, color: 'error' }] : [])
@@ -1814,6 +1875,7 @@ const Orders = () => {
             options: [
               { label: 'All Statuses', value: 'all' },
               { label: 'Order Placed', value: 'ORDER PLACED' },
+              { label: 'Confirmed', value: 'CONFIRMED' },
               { label: 'Dispatched', value: 'DISPATCHED' },
               { label: 'Delivered', value: 'DELIVERED' },
               { label: 'Cancelled', value: 'CANCELLED' }
@@ -1858,6 +1920,7 @@ const Orders = () => {
           options: [
             { label: 'All Orders', value: 'all', count: totalOrdersCount },
             { label: 'New Orders', value: 'ORDER PLACED', count: placedCount, color: 'warning' },
+            ...(confirmedCount > 0 ? [{ label: 'Confirmed', value: 'CONFIRMED', count: confirmedCount, color: 'primary' }] : []),
             { label: 'Dispatched', value: 'DISPATCHED', count: dispatchedCount, color: 'info' },
             { label: 'Delivered', value: 'DELIVERED', count: deliveredCount, color: 'success' }
           ]
@@ -2000,7 +2063,9 @@ const Orders = () => {
             </MenuItem>
           )}
         {selectedOrderForMenu &&
-          selectedOrderForMenu.orderStatus === "ORDER PLACED" && (
+          ["ORDER PLACED", "CONFIRMED", "PENDING"].includes(
+            (selectedOrderForMenu.orderStatus || "").toUpperCase()
+          ) && (
             <MenuItem
               onClick={() => handleOpenTrackingDialog(selectedOrderForMenu)}
             >
@@ -2008,8 +2073,9 @@ const Orders = () => {
             </MenuItem>
           )}
         {selectedOrderForMenu &&
-          (selectedOrderForMenu.orderStatus === "ORDER PLACED" ||
-            selectedOrderForMenu.orderStatus === "PENDING") && (
+          ["ORDER PLACED", "PENDING", "CONFIRMED"].includes(
+            (selectedOrderForMenu.orderStatus || "").toUpperCase()
+          ) && (
             <MenuItem
               onClick={() => {
                 handleMenuClose();
@@ -2265,91 +2331,22 @@ const Orders = () => {
                     </Box>
                   ) : (
                     <Grid container spacing={2}>
-                      {selectedOrder.items.map((item, index) => {
-                        const productDetail = item.product
-                          ? productDetails[item.product]
-                          : null;
-                        const isCombo = item.product?.startsWith("combo-");
+                      {(selectedOrder.items || []).map((item, index) => {
+                        const prodId = typeof item.product === 'object' && item.product !== null 
+                          ? (item.product._id ? String(item.product._id) : '') 
+                          : String(item.product || '');
+                        const productDetail = productDetails[prodId] || productDetails[item.product] || item.productDetails || (typeof item.product === 'object' ? item.product : null);
+                        const isCombo = Boolean(item.isCombo || prodId.startsWith("combo-") || item.variantType === "combo");
+                        const vId = item.variantId?._id || item.variantId || item.variant?._id || item.variant;
+                        const variant = variantDetails[String(vId)] || item.variantDetails;
+                        const variantText = getVariantLabel(item, variant);
 
-                        // Handle missing product details
-                        if (!productDetail) {
-                          return (
-                            <Grid item xs={12} key={index}>
-                              <Card
-                                sx={{
-                                  display: "flex",
-                                  borderRadius: 2,
-                                  overflow: "hidden",
-                                  boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
-                                }}
-                              >
-                                <Box
-                                  sx={{
-                                    width: 200,
-                                    height: 200,
-                                    bgcolor: "#f8fafc",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                  }}
-                                >
-                                  <Typography color="text.secondary">
-                                    Image not available
-                                  </Typography>
-                                </Box>
-                                <Box
-                                  sx={{
-                                    flex: 1,
-                                    display: "flex",
-                                    flexDirection: "column",
-                                  }}
-                                >
-                                  <CardContent sx={{ flex: "1 0 auto", pb: 1 }}>
-                                    <Typography
-                                      variant="h6"
-                                      sx={{ fontWeight: 600, mb: 1 }}
-                                    >
-                                      {isCombo
-                                        ? "Combo (Details not available)"
-                                        : "Product Not Found"}
-                                    </Typography>
-                                    <Grid container spacing={2} sx={{ mt: 1 }}>
-                                      <Grid item xs={6} md={3}>
-                                        <Typography
-                                          color="text.secondary"
-                                          variant="body2"
-                                        >
-                                          Quantity
-                                        </Typography>
-                                        <Typography
-                                          variant="body1"
-                                          sx={{ fontWeight: 500 }}
-                                        >
-                                          {item.quantity}
-                                        </Typography>
-                                      </Grid>
-                                      <Grid item xs={6} md={3}>
-                                        <Typography
-                                          color="text.secondary"
-                                          variant="body2"
-                                        >
-                                          Price
-                                        </Typography>
-                                        <Typography
-                                          variant="body1"
-                                          sx={{ fontWeight: 500 }}
-                                        >
-                                          ₹{item.price} × {item.quantity} = ₹
-                                          {item.price * item.quantity}
-                                        </Typography>
-                                      </Grid>
-                                    </Grid>
-                                  </CardContent>
-                                </Box>
-                              </Card>
-                            </Grid>
-                          );
-                        }
+                        const pName = isCombo
+                          ? productDetail?.comboName || item.comboName || "Combo Package"
+                          : productDetail?.pName || item.pName || "Product";
+
+                        const rawImg = productDetail?.pImage?.[0] || productDetail?.image || item.pImage?.[0] || item.pImage || "";
+                        const imgUrl = typeof rawImg === "string" ? rawImg : rawImg?.url || "";
 
                         return (
                           <Grid item xs={12} key={index}>
@@ -2363,26 +2360,31 @@ const Orders = () => {
                             >
                               <Box
                                 sx={{
-                                  width: 200,
-                                  height: 200,
+                                  width: 140,
+                                  minWidth: 140,
+                                  height: 140,
                                   position: "relative",
+                                  bgcolor: "#f8fafc",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
                                 }}
                               >
-                                {productDetail?.pImage?.[0] && (
+                                {imgUrl ? (
                                   <CardMedia
                                     component="img"
-                                    image={productDetail.pImage[0]}
-                                    alt={
-                                      isCombo
-                                        ? productDetail?.comboName || "Combo"
-                                        : productDetail?.pName || "Product"
-                                    }
+                                    image={imgUrl}
+                                    alt={pName}
                                     sx={{
+                                      width: "100%",
                                       height: "100%",
                                       objectFit: "contain",
-                                      bgcolor: "#f8fafc",
                                     }}
                                   />
+                                ) : (
+                                  <Typography variant="caption" color="text.secondary">
+                                    No Image
+                                  </Typography>
                                 )}
                                 {!isCombo && productDetail?.pOffer > 0 && (
                                   <Chip
@@ -2408,24 +2410,22 @@ const Orders = () => {
                                 <CardContent sx={{ flex: "1 0 auto", pb: 1 }}>
                                   <Typography
                                     variant="h6"
-                                    sx={{ fontWeight: 600, mb: 1 }}
+                                    sx={{ fontWeight: 600, mb: 0.5, fontSize: "1.05rem" }}
                                   >
-                                    {isCombo
-                                      ? productDetail?.comboName || "Combo"
-                                      : productDetail?.pName ||
-                                        "Product Not Found"}
+                                    {pName}
                                   </Typography>
                                   <Typography
+                                    variant="body2"
                                     color="text.secondary"
                                     gutterBottom
                                   >
                                     {isCombo
                                       ? "Combo Package"
-                                      : productDetail?.pShortDescription}
+                                      : productDetail?.pShortDescription || productDetail?.pCategory || ""}
                                   </Typography>
 
                                   {isCombo ? (
-                                    <Box sx={{ mt: 2 }}>
+                                    <Box sx={{ mt: 1 }}>
                                       <Typography
                                         variant="subtitle2"
                                         color="text.secondary"
@@ -2434,7 +2434,7 @@ const Orders = () => {
                                         Includes:
                                       </Typography>
                                       <List dense sx={{ py: 0 }}>
-                                        {productDetail?.products?.map(
+                                        {(productDetail?.products || []).map(
                                           (comboItem, comboIndex) => (
                                             <ListItem
                                               key={comboIndex}
@@ -2457,7 +2457,7 @@ const Orders = () => {
                                       </List>
                                     </Box>
                                   ) : (
-                                    <Grid container spacing={2} sx={{ mt: 1 }}>
+                                    <Grid container spacing={2} sx={{ mt: 0.5 }}>
                                       <Grid item xs={6} md={3}>
                                         <Typography
                                           color="text.secondary"
@@ -2467,7 +2467,7 @@ const Orders = () => {
                                         </Typography>
                                         <Typography
                                           variant="body1"
-                                          sx={{ fontWeight: 500 }}
+                                          sx={{ fontWeight: 600 }}
                                         >
                                           {item.quantity}
                                         </Typography>
@@ -2481,13 +2481,13 @@ const Orders = () => {
                                         </Typography>
                                         <Typography
                                           variant="body1"
-                                          sx={{ fontWeight: 500 }}
+                                          sx={{ fontWeight: 600 }}
                                         >
                                           ₹{item.price} × {item.quantity} = ₹
                                           {item.price * item.quantity}
                                         </Typography>
                                       </Grid>
-                                      {item.variant && (
+                                      {(vId || item.variantValue || variantText) && (
                                         <Grid item xs={6} md={3}>
                                           <Typography
                                             color="text.secondary"
@@ -2495,21 +2495,12 @@ const Orders = () => {
                                           >
                                             Variant
                                           </Typography>
-                                          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                                            {variantDetails[item.variant]?.type
-                                              ? `${variantDetails[item.variant]?.type} - ${variantDetails[item.variant]?.size || ""}`
-                                              : `${[
-                                                  variantDetails[item.variant]?.attributes?.size,
-                                                  variantDetails[item.variant]?.attributes?.weight,
-                                                  variantDetails[item.variant]?.attributes?.color,
-                                                ]
-                                                  .filter(Boolean)
-                                                  .join(" ")}`|| "N/A"}
+                                          <Typography variant="body1" sx={{ fontWeight: 600, color: '#6D1734' }}>
+                                            {variantText || "Selected Option"}
                                           </Typography>
-
                                         </Grid>
                                       )}
-                                      {productDetail && !isCombo && (
+                                      {(productDetail?.pBrand || item.pBrand) && !isCombo && (
                                         <Grid item xs={6} md={3}>
                                           <Typography
                                             color="text.secondary"
@@ -2521,7 +2512,7 @@ const Orders = () => {
                                             variant="body1"
                                             sx={{ fontWeight: 500 }}
                                           >
-                                            {productDetail.pBrand}
+                                            {productDetail?.pBrand || item.pBrand}
                                           </Typography>
                                         </Grid>
                                       )}
@@ -2842,18 +2833,19 @@ const Orders = () => {
 
               <Box sx={{ mt: 2 }}>
                 {orderStatusOptions.map((status) => {
-                  const isDisabled =
-                    // Prevent changing to ORDER PLACED if current status is beyond that
-                    (status === "ORDER PLACED" &&
-                      selectedOrder.orderStatus !== "ORDER PLACED") ||
-                    // Prevent changing to DISPATCHED if order is DELIVERED or CANCELED
-                    (status === "DISPATCHED" &&
-                      ["DELIVERED", "CANCELLED"].includes(
-                        selectedOrder.orderStatus
-                      )) ||
-                    // Prevent changing to DELIVERED if order isn't DISPATCHED
-                    (status === "DELIVERED" &&
-                      selectedOrder.orderStatus !== "DISPATCHED");
+                  const currentStatus = (selectedOrder.orderStatus || "").toUpperCase();
+                  const targetStatus = status.toUpperCase();
+
+                  let isDisabled = false;
+                  if (["DELIVERED", "CANCELLED", "CANCELED"].includes(currentStatus)) {
+                    isDisabled = true;
+                  } else if (targetStatus === currentStatus) {
+                    isDisabled = false;
+                  } else if (targetStatus === "ORDER PLACED" && currentStatus !== "ORDER PLACED") {
+                    isDisabled = true;
+                  } else if (targetStatus === "DELIVERED" && currentStatus !== "DISPATCHED") {
+                    isDisabled = true;
+                  }
 
                   return (
                     <StatusOption

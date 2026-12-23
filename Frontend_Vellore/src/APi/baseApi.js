@@ -2,12 +2,14 @@ import axiosInstance from './axiosInstance';
 import { SERVER_URL } from '../config/envConfig.js';
 
 export const transformImageUrl = (imagePath) => {
-  if (!imagePath) return '';
-  if (imagePath.startsWith('http') || imagePath.startsWith('data:image')) {
+  if (!imagePath || typeof imagePath !== 'string') return '';
+  if (imagePath.startsWith('http://') || imagePath.startsWith('https://') || imagePath.startsWith('data:image')) {
     return imagePath;
   }
-  const filename = imagePath.split('\\').pop().split('/').pop();
-  return `${SERVER_URL}/uploads/${filename}`;
+  const clean = imagePath.replace(/\\/g, '/');
+  if (clean.startsWith('/uploads/')) return `${SERVER_URL}${clean}`;
+  if (clean.startsWith('uploads/')) return `${SERVER_URL}/${clean}`;
+  return `${SERVER_URL}/uploads/${clean.replace(/^\/+/, '')}`;
 };
 
 // Product APIs

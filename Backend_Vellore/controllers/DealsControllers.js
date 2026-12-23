@@ -6,9 +6,7 @@ import ProductVariant from "../models/ProductVariant.js";
 // deals management
 export const adddeals = async (req, res) => {
   try {
-   
-   
-    const { title, content, products, startDate, endDate } = req.body;
+    let { title, content, products, startDate, endDate, status } = req.body;
 
     if (!req.file) {
       return res.status(400).json({
@@ -25,6 +23,18 @@ export const adddeals = async (req, res) => {
       });
     }
 
+    // Parse products if sent as a JSON string via multipart/form-data
+    if (typeof products === "string") {
+      try {
+        products = JSON.parse(products);
+      } catch (err) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid products format. Expected JSON array.",
+        });
+      }
+    }
+
     // Validate products array
     if (!Array.isArray(products) || products.length === 0) {
       return res.status(400).json({
@@ -35,12 +45,20 @@ export const adddeals = async (req, res) => {
 
     // Validate each product and its variant
     for (const product of products) {
-      if (!product.product || !product.dealPrice || !product.dealDiscount) {
+      if (!product.product || product.dealPrice === undefined || product.dealPrice === null || product.dealDiscount === undefined || product.dealDiscount === null) {
         return res.status(400).json({
           success: false,
           error:
             "Each product must have product ID, deal price, and deal discount",
         });
+      }
+
+      product.dealPrice = Number(product.dealPrice);
+      product.dealDiscount = Number(product.dealDiscount);
+
+      // Clean empty or none variant
+      if (!product.variant || product.variant === "" || product.variant === "none") {
+        product.variant = null;
       }
 
       // Check if product exists
@@ -59,10 +77,7 @@ export const adddeals = async (req, res) => {
           productId: product.product,
         });
         if (!variantExists) {
-          return res.status(400).json({
-            success: false,
-            error: `Variant with ID ${product.variant} not found for product ${product.product}`,
-          });
+          product.variant = null;
         }
       }
 
@@ -82,22 +97,25 @@ export const adddeals = async (req, res) => {
       }
     }
 
-    // Validate dates
+    // Validate dates: allow today as start date
     const start = new Date(startDate);
     const end = new Date(endDate);
-    const now = new Date();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const startCompare = new Date(startDate);
+    startCompare.setHours(0, 0, 0, 0);
 
-    if (start < now) {
+    if (startCompare < today) {
       return res.status(400).json({
         success: false,
         error: "Start date cannot be in the past",
       });
     }
 
-    if (end <= start) {
+    if (end < start) {
       return res.status(400).json({
         success: false,
-        error: "End date must be after start date",
+        error: "End date must be on or after start date",
       });
     }
 
@@ -108,7 +126,7 @@ export const adddeals = async (req, res) => {
       products,
       startDate: start,
       endDate: end,
-      status: "active",
+      status: status || "active",
     });
 
     await newDeal.save();
@@ -122,7 +140,7 @@ export const adddeals = async (req, res) => {
     console.error("Error adding deal:", error);
     res.status(500).json({
       success: false,
-      error: "Failed to add deal. Please try again.",
+      error: "Failed to add deal: " + error.message,
     });
   }
 };
@@ -141,11 +159,11 @@ export const getAlldeals = async (req, res) => {
       .find()
       .populate({
         path: "products.product",
-        select: "pName pImage pStatus pCategory pBrand",
+        select: "pName pImage pStatus pCategory pBrand pPrice pCode",
       })
       .populate({
         path: "products.variant",
-        select: "size type price stock",
+        select: "attributes price stock isDefault previousPrice offer min",
       })
       .sort({ createdAt: -1 });
 
@@ -169,11 +187,11 @@ export const getdealsById = async (req, res) => {
       .findById(req.params.dealsId)
       .populate({
         path: "products.product",
-        select: "pName pImage pStatus pCategory pBrand",
+        select: "pName pImage pStatus pCategory pBrand pPrice pCode",
       })
       .populate({
         path: "products.variant",
-        select: "size type price stock",
+        select: "attributes price stock isDefault previousPrice offer min",
       });
 
     if (!deal) {
@@ -199,8 +217,11 @@ export const getdealsById = async (req, res) => {
 // update deals
 export const updatedeals = async (req, res) => {
   try {
-    const { title, content, products, startDate, endDate, status } = req.body;
-    const updateData = { title, content, products, startDate, endDate, status };
+    let { title, content, products, startDate, endDate, status } = req.body;
+    const updateData = {};
+    if (title) updateData.title = title;
+    if (content) updateData.content = content;
+    if (status) updateData.status = status;
 
     // If new image is uploaded, update the image path
     if (req.file) {
@@ -208,7 +229,18 @@ export const updatedeals = async (req, res) => {
     }
 
     // Validate products if provided
-    if (products) {
+    if (products !== undefined) {
+      if (typeof products === "string") {
+        try {
+          products = JSON.parse(products);
+        } catch (err) {
+          return res.status(400).json({
+            success: false,
+            error: "Invalid products format. Expected JSON array.",
+          });
+        }
+      }
+
       if (!Array.isArray(products) || products.length === 0) {
         return res.status(400).json({
           success: false,
@@ -217,12 +249,19 @@ export const updatedeals = async (req, res) => {
       }
 
       for (const product of products) {
-        if (!product.product || !product.dealPrice || !product.dealDiscount) {
+        if (!product.product || product.dealPrice === undefined || product.dealPrice === null || product.dealDiscount === undefined || product.dealDiscount === null) {
           return res.status(400).json({
             success: false,
             error:
               "Each product must have product ID, deal price, and deal discount",
           });
+        }
+
+        product.dealPrice = Number(product.dealPrice);
+        product.dealDiscount = Number(product.dealDiscount);
+
+        if (!product.variant || product.variant === "" || product.variant === "none") {
+          product.variant = null;
         }
 
         const productExists = await productModel.findById(product.product);
@@ -239,10 +278,7 @@ export const updatedeals = async (req, res) => {
             productId: product.product,
           });
           if (!variantExists) {
-            return res.status(400).json({
-              success: false,
-              error: `Variant with ID ${product.variant} not found for product ${product.product}`,
-            });
+            product.variant = null;
           }
         }
 
@@ -260,25 +296,18 @@ export const updatedeals = async (req, res) => {
           });
         }
       }
+      updateData.products = products;
     }
 
     // Validate dates if provided
     if (startDate && endDate) {
       const start = new Date(startDate);
       const end = new Date(endDate);
-      const now = new Date();
 
-      if (start < now) {
+      if (end < start) {
         return res.status(400).json({
           success: false,
-          error: "Start date cannot be in the past",
-        });
-      }
-
-      if (end <= start) {
-        return res.status(400).json({
-          success: false,
-          error: "End date must be after start date",
+          error: "End date must be on or after start date",
         });
       }
 
@@ -301,11 +330,11 @@ export const updatedeals = async (req, res) => {
       })
       .populate({
         path: "products.product",
-        select: "pName pImage pStatus pCategory pBrand",
+        select: "pName pImage pStatus pCategory pBrand pPrice pCode",
       })
       .populate({
         path: "products.variant",
-        select: "size type price stock",
+        select: "attributes price stock isDefault previousPrice offer min",
       });
 
     if (!updatedDeal) {

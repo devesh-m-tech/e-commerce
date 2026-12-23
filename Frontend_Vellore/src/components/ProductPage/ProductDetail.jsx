@@ -427,9 +427,9 @@ const ProductDetail = () => {
                     _id: productId,
                     pName: group.pName,
                     pImage: productImage,
-                    pPrice: variant.price || 0,
-                    pPreviousPrice: variant.previousPrice || 0,
-                    pOffer: variant.offer || 0,
+                    pPrice: (Number(variant.price) > 0 ? Number(variant.price) : (Number(group.product?.pPrice) || 0)),
+                    pPreviousPrice: (Number(variant.previousPrice) > 0 ? Number(variant.previousPrice) : (Number(group.product?.pPreviousPrice) || 0)),
+                    pOffer: (Number(variant.offer) > 0 ? Number(variant.offer) : (Number(group.product?.pOffer) || 0)),
                     pStock: variant.stock || 0,
                     pRating: 0,
                     pRatingsReviews: [],
@@ -836,7 +836,9 @@ const ProductDetail = () => {
               ? targetVariant.attributes.weight
               : targetVariant?.weight,
         },
-        price: targetVariant ? targetVariant.price : targetProduct.pPrice,
+        price: (targetVariant && Number(targetVariant.price) > 0)
+          ? Number(targetVariant.price)
+          : (Number(targetProduct.pPrice) || 0),
       };
 
       const response = await cartApi.addToCart(cartData);
@@ -905,9 +907,15 @@ const ProductDetail = () => {
       if (!success) return; 
 
       // Build the cart item in the exact shape CheckoutPage expects
-      const currentPrice = selectedVariant ? selectedVariant.price : product.pPrice;
-      const previousPrice = selectedVariant ? (selectedVariant.previousPrice || 0) : (product.pPreviousPrice || 0);
-      const offer = selectedVariant ? (selectedVariant.offer || 0) : (product.pOffer || 0);
+      const currentPrice = (selectedVariant && Number(selectedVariant.price) > 0)
+        ? Number(selectedVariant.price)
+        : (Number(product.pPrice) || 0);
+      const previousPrice = (selectedVariant && Number(selectedVariant.previousPrice) > 0)
+        ? Number(selectedVariant.previousPrice)
+        : (Number(product.pPreviousPrice) || currentPrice);
+      const offer = (selectedVariant && Number(selectedVariant.offer) > 0)
+        ? Number(selectedVariant.offer)
+        : (Number(product.pOffer) || (previousPrice > currentPrice ? Math.round(((previousPrice - currentPrice) / previousPrice) * 100) : 0));
       const stock = selectedVariant ? (selectedVariant.stock || 0) : (product.pStock || 0);
 
       // Determine variant type and value
@@ -946,9 +954,9 @@ const ProductDetail = () => {
           // Include variants array so CheckoutPage can find variant details
           variants: selectedVariant ? [{
             _id: selectedVariant._id,
-            price: selectedVariant.price,
-            previousPrice: selectedVariant.previousPrice || 0,
-            offer: selectedVariant.offer || 0,
+            price: (Number(selectedVariant.price) > 0 ? Number(selectedVariant.price) : currentPrice),
+            previousPrice: (Number(selectedVariant.previousPrice) > 0 ? Number(selectedVariant.previousPrice) : previousPrice),
+            offer: (Number(selectedVariant.offer) > 0 ? Number(selectedVariant.offer) : offer),
             stock: selectedVariant.stock || 0,
             attributes: selectedVariant.attributes || {},
           }] : [],
@@ -1263,9 +1271,27 @@ const ProductDetail = () => {
   };
 
   const getAverageRating = () => {
-    if (!reviews || reviews.length === 0) return 0;
-    const totalRating = reviews.reduce((sum, review) => sum + review.rating, 0);
-    return (totalRating / reviews.length).toFixed(1);
+    if (reviews && reviews.length > 0) {
+      const totalRating = reviews.reduce((sum, review) => sum + Number(review.rating || 0), 0);
+      return (totalRating / reviews.length).toFixed(1);
+    }
+    if (product?.pRating && Number(product.pRating) > 0) {
+      return Number(product.pRating).toFixed(1);
+    }
+    return 0;
+  };
+
+  const getReviewCount = () => {
+    if (reviews && reviews.length > 0) {
+      return reviews.length;
+    }
+    if (product?.pReviewCount !== undefined && product?.pReviewCount !== null && Number(product.pReviewCount) > 0) {
+      return Number(product.pReviewCount);
+    }
+    if (product?.pRating && Number(product.pRating) > 0) {
+      return 1;
+    }
+    return 0;
   };
 
   const truncateDescription = (text, maxLength = 200) => {
@@ -1312,6 +1338,18 @@ const ProductDetail = () => {
     );
   }
 
+  // Active pricing resolution: if selectedVariant has price <= 0, seamlessly fall back to product.pPrice
+  const activePrice = (selectedVariant && Number(selectedVariant.price) > 0)
+    ? Number(selectedVariant.price)
+    : (Number(product?.pPrice) || 0);
+
+  const activePreviousPrice = (selectedVariant && Number(selectedVariant.previousPrice) > 0)
+    ? Number(selectedVariant.previousPrice)
+    : (Number(product?.pPreviousPrice) || 0);
+
+  const activeOffer = (selectedVariant && selectedVariant.offer !== undefined && selectedVariant.offer !== null && Number(selectedVariant.offer) > 0)
+    ? Number(selectedVariant.offer)
+    : (Number(product?.pOffer) || (activePreviousPrice > activePrice ? Math.round(((activePreviousPrice - activePrice) / activePreviousPrice) * 100) : 0));
 
   return (
     <>
@@ -1500,23 +1538,25 @@ const ProductDetail = () => {
               <div className="sds-rating-summary">
                 {renderStars(getAverageRating())}
                 <span className="sds-rating-number">{getAverageRating()}</span>
-                <span className="sds-reviews-count">({reviews.length} Verified Buyer Reviews)</span>
+                <span className="sds-reviews-count">({getReviewCount()} Verified Buyer Reviews)</span>
               </div>
 
               {/* Pricing Island */}
               <div className="sds-pricing-island">
                 <div className="sds-price-row-main">
                   <span className="sds-price-current">
-                    ₹{((selectedVariant ? selectedVariant.price : product.pPrice) * quantity).toLocaleString('en-IN')}
+                    ₹{((activePrice || 0) * quantity).toLocaleString('en-IN')}
                   </span>
-                  {(selectedVariant?.previousPrice || product.pPreviousPrice) > (selectedVariant?.price || product.pPrice) && (
+                  {activePreviousPrice > activePrice && (
                     <>
                       <span className="sds-price-original">
-                        ₹{((selectedVariant ? selectedVariant.previousPrice : product.pPreviousPrice) * quantity).toLocaleString('en-IN')}
+                        ₹{((activePreviousPrice || 0) * quantity).toLocaleString('en-IN')}
                       </span>
-                      <span className="sds-price-save-badge">
-                        {selectedVariant ? selectedVariant.offer : product.pOffer}% OFF
-                      </span>
+                      {activeOffer > 0 && (
+                        <span className="sds-price-save-badge">
+                          {activeOffer}% OFF
+                        </span>
+                      )}
                     </>
                   )}
                 </div>
@@ -1629,7 +1669,9 @@ const ProductDetail = () => {
                           <span className="sds-v-bubble-name">
                             {variant.attributes?.size || variant.attributes?.weight || variant.size || variant.weight || "Option"}
                           </span>
-                          <span className="sds-v-bubble-price">₹{variant.price?.toLocaleString('en-IN')}</span>
+                          <span className="sds-v-bubble-price">
+                            ₹{((Number(variant.price) > 0 ? Number(variant.price) : Number(product.pPrice)) || 0).toLocaleString('en-IN')}
+                          </span>
                           <span className="sds-v-bubble-stock">
                             {Number(variant.stock) <= 0 ? "Out of Stock" : `${variant.stock} in stock`}
                           </span>

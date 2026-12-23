@@ -602,3 +602,88 @@ label {
   font-variant-numeric: tabular-nums lining-nums;
   font-feature-settings: "tnum" 1, "lnum" 1;
 }
+
+/* ============================================================
+   ADMIN NOTISTACK / SNACKBAR LUXURY TOAST STYLES
+   ============================================================ */
+.SnackbarContainer-root .MuiPaper-root,
+.MuiSnackbarContent-root,
+.notistack-MuiContent {
+  background: #FCFBF7 !important;
+  color: #282321 !important;
+  border: 1px solid #C5A15A !important;
+  border-left: 4px solid #6D1734 !important;
+  border-radius: 2px !important;
+  box-shadow: 0 10px 30px rgba(40, 35, 33, 0.12), 0 2px 8px rgba(197, 161, 90, 0.18) !important;
+  font-family: 'Karla', sans-serif !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  padding: 12px 18px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+
+.notistack-MuiContent #notistack-snackbar,
+.notistack-MuiContent > div:first-child {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex: 1 1 auto !important;
+  padding: 0 !important;
+}
+
+.SnackbarItem-action,
+.notistack-MuiContent > div:last-child {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+}
+
+.sds-toast-close-btn {
+  background: transparent !important;
+  border: none !important;
+  color: #6E6259 !important;
+  opacity: 0.65 !important;
+  cursor: pointer !important;
+  padding: 3px !important;
+  margin-left: 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 50% !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  line-height: 1 !important;
+  flex-shrink: 0 !important;
+  width: 22px !important;
+  height: 22px !important;
+  outline: none !important;
+}
+
+.sds-toast-close-btn:hover {
+  color: #6D1734 !important;
+  opacity: 1 !important;
+  background: rgba(109, 23, 52, 0.1) !important;
+  transform: scale(1.12) !important;
+}
+
+.sds-toast-close-btn:active {
+  transform: scale(0.95) !important;
+}
+
+.notistack-MuiContent-success {
+  border-left-color: #2E6B4F !important;
+}
+.notistack-MuiContent-error {
+  border-left-color: #8B263E !important;
+  background: #FDF9F9 !important;
+}
+.notistack-MuiContent-info {
+  border-left-color: #6D1734 !important;
+}
+.notistack-MuiContent-warning {
+  border-left-color: #C5A15A !important;
+}

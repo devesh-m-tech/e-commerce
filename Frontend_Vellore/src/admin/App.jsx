@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 import { store } from './redux/store';
 import Layout from './components/Layout';
 import { SnackbarProvider } from 'notistack';
+import SnackbarCloseButton from '../components/common/SnackbarCloseButton';
 import { OrderNotificationProvider } from './context/OrderNotificationContext';
 import './index.css';
 
@@ -263,6 +264,7 @@ const App = () => {
           maxSnack={3} 
           autoHideDuration={3000}
           anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+          action={(snackbarKey) => <SnackbarCloseButton snackbarKey={snackbarKey} />}
         >
           <OrderNotificationProvider>
             <Router basename="/admin">

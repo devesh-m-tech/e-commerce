@@ -93,6 +93,14 @@ const productSchema = new mongoose.Schema(
       type: Number,
       required: false,
     },
+    pRating: {
+      type: Number,
+      default: 0,
+    },
+    pReviewCount: {
+      type: Number,
+      default: 0,
+    },
     pRatingsReviews: [
       {
         user: {

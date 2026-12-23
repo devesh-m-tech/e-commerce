@@ -4,25 +4,28 @@ import mongoose from 'mongoose';
 const shipfeeModel = new mongoose.Schema({
     state: {
         type: String,
-        require: true
+        required: true
+    },
+    district: {
+        type: String,
+        default: ""
     },
     productdeliveryfee: {
         type: Number,
-        require: true
+        required: true
     },
     combodeliveryfee: {
         type: Number,
-        require: true
+        required: true
     },
     above500_deliveryfee: {
         type: Number,
-        require: true
+        required: true
     },
     above_1kg_deliveryfee: {
         type: Number,
-        require: true
+        required: false
     },
-    
     created_at: { type: Date },
 
 }, { timestamps: true });

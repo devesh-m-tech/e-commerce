@@ -22,36 +22,28 @@ export const createCategory = async (req, res) => {
       cStatus,
       parentId
     } = req.body;
-    const cImage = req.file.path;
-    console.log(cImage)
-    console.log("=========req.body=====>", req.body);
-    console.log("==============>", cImage);
-    // Validate required fields
-    if (
-      !cName ||
-      // !cDescription ||
-      !cStatus
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "All fields are required.",
-        showPopup: true
-      });
+    let cImage = req.file?.path || req.body?.cImage || req.body?.image;
+    if (!cImage || (Array.isArray(cImage) && cImage.length === 0)) {
+      cImage = 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=600&q=80';
     }
+    const finalStatus = cStatus || 'active';
+    console.log("=========createCategory req.body=====>", req.body);
+    console.log("==============> cImage:", cImage);
 
-    if (!cImage) {
+    // Validate required fields
+    if (!cName) {
       return res.status(400).json({
         success: false,
-        message: "Please upload an image.",
+        message: "Category name is required.",
         showPopup: true
       });
     }
 
     const product = await categoryModel.create({
       cName,
-      cDescription,
-      cImage: cImage, // Store just the filename instead of full path
-      cStatus,
+      cDescription: cDescription || "",
+      cImage: Array.isArray(cImage) ? cImage : [cImage],
+      cStatus: finalStatus,
       parentId: parentId || null
     });
 

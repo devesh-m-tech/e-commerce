@@ -42,9 +42,30 @@ const vendorSchema = new mongoose.Schema({
         productCategory: {
             type: String,
         },
-        // address: {
-        //     type: String,
-        // },
+        craftSpeciality: {
+            type: String,
+            default: ''
+        },
+        experienceYears: {
+            type: Number,
+            default: 0
+        },
+        city: {
+            type: String,
+            default: ''
+        },
+        state: {
+            type: String,
+            default: ''
+        },
+        pincode: {
+            type: String,
+            default: ''
+        },
+        address: {
+            type: String,
+            default: ''
+        }
     },
     
     // Documents (Step 4)
@@ -132,7 +153,58 @@ const vendorSchema = new mongoose.Schema({
         ifscCode: {
             type: String,
             default: undefined
+        },
+        upiId: {
+            type: String,
+            default: undefined
         }
+    },
+
+    // Artisan Payments & Payout History
+    payouts: [{
+        payoutId: {
+            type: String,
+            default: () => 'PO-' + Date.now().toString(36).toUpperCase()
+        },
+        amount: {
+            type: Number,
+            required: true
+        },
+        paymentDate: {
+            type: Date,
+            default: Date.now
+        },
+        paymentMode: {
+            type: String,
+            enum: ['bank_transfer', 'upi', 'neft', 'rtgs', 'cheque', 'cash'],
+            default: 'bank_transfer'
+        },
+        referenceNumber: {
+            type: String,
+            default: ''
+        },
+        status: {
+            type: String,
+            enum: ['completed', 'pending', 'failed'],
+            default: 'completed'
+        },
+        notes: {
+            type: String,
+            default: ''
+        },
+        paidBy: {
+            type: String,
+            default: 'Admin'
+        },
+        createdAt: {
+            type: Date,
+            default: Date.now
+        }
+    }],
+
+    commissionRate: {
+        type: Number,
+        default: 0
     },
     
     // Registration Progress

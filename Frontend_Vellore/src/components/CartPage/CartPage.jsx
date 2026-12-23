@@ -155,7 +155,31 @@ const CartPage = () => {
     }
 
     const normalizedState = address.state.toLowerCase().trim().replace(/\s+/g, "");
-    const feeInfo = fees.find(f => f.state && f.state.toLowerCase().trim().replace(/\s+/g, "") === normalizedState);
+    const normalizedCity = (address.city || address.district || "").toLowerCase().trim().replace(/\s+/g, "");
+
+    // 1. Specific district match
+    let feeInfo = fees.find(f => {
+      const s = (f.state || "").toLowerCase().trim().replace(/\s+/g, "");
+      const d = (f.district || "").toLowerCase().trim().replace(/\s+/g, "");
+      return s === normalizedState && d && d === normalizedCity;
+    });
+
+    // 2. State-level fallback (empty or "All Districts")
+    if (!feeInfo) {
+      feeInfo = fees.find(f => {
+        const s = (f.state || "").toLowerCase().trim().replace(/\s+/g, "");
+        const d = (f.district || "").toLowerCase().trim().replace(/\s+/g, "");
+        return s === normalizedState && (!d || d === "alldistricts");
+      });
+    }
+
+    // 3. Any state match fallback
+    if (!feeInfo) {
+      feeInfo = fees.find(f => {
+        const s = (f.state || "").toLowerCase().trim().replace(/\s+/g, "");
+        return s === normalizedState;
+      });
+    }
 
     if (!feeInfo) {
       setCartSummary(prev => ({

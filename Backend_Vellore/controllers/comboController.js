@@ -73,39 +73,46 @@ export const createCombo = async (req, res) => {
         // Extract product IDs and validate products exist
         const productIds = parsedProducts.map(p => p.product);
         const foundProducts = await productModel.find({ _id: { $in: productIds } });
+        const foundIdSet = new Set(foundProducts.map(p => p._id.toString()));
+        const missingIds = productIds.filter(id => !foundIdSet.has(id.toString()));
 
-        if (foundProducts.length !== productIds.length) {
+        if (missingIds.length > 0) {
             return res.status(400).json({
                 success: false,
                 message: "One or more products not found.",
                 foundProducts: foundProducts.length,
                 requestedProducts: productIds.length,
-                productIds: productIds,
-                foundProductIds: foundProducts.map(p => p._id)
+                missingIds: missingIds
             });
         }
 
-        // Validate variant data
+        // Validate and normalize variant data
         for (const product of parsedProducts) {
             if (product.variant) {
-                if (!product.variant.size || !product.variant.type) {
-                    return res.status(400).json({
-                        success: false,
-                        message: "Variant size and type are required for all products with variants.",
-                        product: product.product
-                    });
+                const v = product.variant;
+                // Auto-resolve size from attributes or fallback if missing
+                if (!v.size || v.size === 'undefined') {
+                    const attrs = v.attributes || {};
+                    const parts = [];
+                    if (attrs.size) parts.push(attrs.size);
+                    if (attrs.color) parts.push(attrs.color);
+                    if (attrs.weight) parts.push(attrs.weight);
+                    if (attrs.shoe) parts.push(attrs.shoe);
+                    if (attrs.belt) parts.push(attrs.belt);
+                    v.size = parts.join(', ') || v.color || v.weight || v.value || "Standard";
                 }
                 
-                // Validate variant type enum
+                // Auto-resolve type enum
                 const validTypes = ['size', 'color', 'weight'];
-                if (!validTypes.includes(product.variant.type)) {
-                    return res.status(400).json({
-                        success: false,
-                        message: "Invalid variant type. Must be one of: size, color, weight",
-                        product: product.product,
-                        variantType: product.variant.type
-                    });
+                if (!v.type || !validTypes.includes(v.type)) {
+                    const attrs = v.attributes || {};
+                    if (attrs.size || attrs.shoe || attrs.belt) v.type = 'size';
+                    else if (attrs.weight) v.type = 'weight';
+                    else if (attrs.color) v.type = 'color';
+                    else if (v.size && v.size !== 'Standard') v.type = 'size';
+                    else v.type = 'color';
                 }
+                v.price = Number(v.price || 0);
             }
         }
 
@@ -432,31 +439,44 @@ export const updateCombo = async (req, res) => {
         // Extract product IDs and validate products exist
         const productIds = parsedProducts.map(p => p.product);
         const foundProducts = await productModel.find({ _id: { $in: productIds } });
+        const foundIds = new Set(foundProducts.map(p => p._id.toString()));
+        const missingIds = productIds.filter(id => !foundIds.has(id.toString()));
 
-        if (foundProducts.length !== productIds.length) {
-            const foundIds = foundProducts.map(p => p._id.toString());
-            const missingIds = productIds.filter(id => !foundIds.includes(id.toString()));
-
+        if (missingIds.length > 0) {
             return res.status(400).json({
                 message: "One or more products not found",
                 found: foundProducts.length,
                 requested: productIds.length,
                 requestedIds: productIds,
-                foundProductIds: foundIds,
+                foundProductIds: Array.from(foundIds),
                 missingIds: missingIds
             });
         }
 
-        // Validate variant data
+        // Validate and normalize variant data
         for (const product of parsedProducts) {
             if (product.variant) {
-                if (!product.variant._id || !product.variant.size || !product.variant.type) {
-                    return res.status(400).json({
-                        success: false,
-                        message: "Variant ID, size and type are required for all products with variants.",
-                        product: product.product
-                    });
+                const v = product.variant;
+                if (!v.size || v.size === 'undefined') {
+                    const attrs = v.attributes || {};
+                    const parts = [];
+                    if (attrs.size) parts.push(attrs.size);
+                    if (attrs.color) parts.push(attrs.color);
+                    if (attrs.weight) parts.push(attrs.weight);
+                    if (attrs.shoe) parts.push(attrs.shoe);
+                    if (attrs.belt) parts.push(attrs.belt);
+                    v.size = parts.join(', ') || v.color || v.weight || v.value || "Standard";
                 }
+                const validTypes = ['size', 'color', 'weight'];
+                if (!v.type || !validTypes.includes(v.type)) {
+                    const attrs = v.attributes || {};
+                    if (attrs.size || attrs.shoe || attrs.belt) v.type = 'size';
+                    else if (attrs.weight) v.type = 'weight';
+                    else if (attrs.color) v.type = 'color';
+                    else if (v.size && v.size !== 'Standard') v.type = 'size';
+                    else v.type = 'color';
+                }
+                v.price = Number(v.price || 0);
             }
         }
 

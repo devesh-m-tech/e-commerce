@@ -783,8 +783,16 @@ const CheckoutPage = () => {
     };
   };
 
-  const updateShippingFee = (deliveryData, state, itemsOverride = null) => {
+  const updateShippingFee = (deliveryData, stateOrAddr, itemsOverride = null, cityOrDistrict = null) => {
     const itemsToUse = itemsOverride || cartItems;
+
+    let state = typeof stateOrAddr === "object" ? stateOrAddr?.state : stateOrAddr;
+    let city = typeof stateOrAddr === "object" ? (stateOrAddr?.city || stateOrAddr?.district) : cityOrDistrict;
+
+    if (!city && selectedAddress && addresses && addresses.length > 0) {
+      const addr = addresses.find(a => a._id === selectedAddress);
+      if (addr) city = addr.city || addr.district;
+    }
 
     // Early return if no items to calculate for - prevents race conditions during initialization
     if (!itemsToUse || itemsToUse.length === 0) return 0;
@@ -825,13 +833,37 @@ const CheckoutPage = () => {
       return fallbackFee;
     }
 
-    const normalizedValue = state.toLowerCase().trim().replace(/\s+/g, "");
-    const filteredInfo = deliveryData.find(
-      ({ state: deliveryState }) =>
-        deliveryState &&
-        deliveryState.toLowerCase().trim().replace(/\s+/g, "") ===
-        normalizedValue
+    const normalizedState = (state || "").toLowerCase().trim().replace(/\s+/g, "");
+    const normalizedCity = (city || "").toLowerCase().trim().replace(/\s+/g, "");
+
+    // 1. Specific district match
+    let filteredInfo = (deliveryData || []).find(
+      ({ state: deliveryState, district }) => {
+        const s = (deliveryState || "").toLowerCase().trim().replace(/\s+/g, "");
+        const d = (district || "").toLowerCase().trim().replace(/\s+/g, "");
+        return s === normalizedState && d && d === normalizedCity;
+      }
     );
+
+    // 2. State-level fallback (where district is empty or "All Districts")
+    if (!filteredInfo) {
+      filteredInfo = (deliveryData || []).find(
+        ({ state: deliveryState, district }) => {
+          const s = (deliveryState || "").toLowerCase().trim().replace(/\s+/g, "");
+          const d = (district || "").toLowerCase().trim().replace(/\s+/g, "");
+          return s === normalizedState && (!d || d === "alldistricts");
+        }
+      );
+    }
+
+    // 3. Fallback to any entry for this state
+    if (!filteredInfo) {
+      filteredInfo = (deliveryData || []).find(
+        ({ state: deliveryState }) =>
+          deliveryState &&
+          deliveryState.toLowerCase().trim().replace(/\s+/g, "") === normalizedState
+      );
+    }
 
     if (!filteredInfo) {
       console.warn(`State "${state}" not found in delivery data`);
@@ -1053,7 +1085,7 @@ const CheckoutPage = () => {
               if (!isDeliveryDataLoaded || deliverydata.length === 0) {
                 currentDeliveryData = await fetchdeliveryfees();
               }
-              updateShippingFee(currentDeliveryData, defaultAddr.state);
+              updateShippingFee(currentDeliveryData, defaultAddr);
             }
           }
         } else {
@@ -1115,7 +1147,7 @@ const CheckoutPage = () => {
     if (selectedAddress && addresses.length > 0 && isDeliveryDataLoaded) {
       const activeAddr = addresses.find(a => a._id === selectedAddress);
       if (activeAddr && activeAddr.state) {
-        updateShippingFee(deliverydata, activeAddr.state);
+        updateShippingFee(deliverydata, activeAddr);
       }
     }
   }, [selectedAddress, cartItems, addresses, isDeliveryDataLoaded, deliverydata]);
@@ -1132,13 +1164,13 @@ const CheckoutPage = () => {
     if (addrId) {
       const selectedAddr = addresses.find(a => a._id === addrId);
       if (selectedAddr && selectedAddr.state) {
-        updateShippingFee(deliverydata, selectedAddr.state);
+        updateShippingFee(deliverydata, selectedAddr);
       }
       setSelectedAddress(addrId);
     } else if (selectedAddress) {
       const selectedAddr = addresses.find(a => a._id === selectedAddress);
       if (selectedAddr && selectedAddr.state) {
-        updateShippingFee(deliverydata, selectedAddr.state);
+        updateShippingFee(deliverydata, selectedAddr);
       }
     }
 

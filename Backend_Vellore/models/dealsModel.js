@@ -25,7 +25,8 @@ const dealsSchema = new mongoose.Schema({
     variant: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ProductVariant',
-      required: false
+      required: false,
+      default: null
     },
     dealPrice: {
       type: Number,

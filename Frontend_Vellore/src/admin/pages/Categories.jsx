@@ -40,6 +40,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import CategoryIcon from '@mui/icons-material/Category';
+import SaveIcon from '@mui/icons-material/Save';
 import AdminPageHeader from '../components/common/AdminPageHeader';
 import AdminTableToolbar from '../components/common/AdminTableToolbar';
 import AdminTableEmptyState from '../components/common/AdminTableEmptyState';
@@ -51,6 +52,9 @@ import { categoryApi } from '../api/categoryApi';
 import { useNavigate, useLocation } from 'react-router-dom';
 import usePermissions from '../hooks/usePermissions';
 import { PERMISSIONS, ACTIONS } from '../constants/permissions';
+import { transformImageUrl } from '../../APi/utils';
+
+const DEFAULT_CATEGORY_FALLBACK = 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=600&q=80';
 
 const compressImage = (base64String) => {
   if (typeof base64String !== 'string' || !base64String.startsWith('data:image')) {
@@ -190,7 +194,8 @@ const Categories = () => {
         image: category.cImage,
         status: category.cStatus
       });
-      setPreviewImage(`${category.cImage}`);
+      const rawImg = Array.isArray(category.cImage) ? category.cImage[0] : category.cImage;
+      setPreviewImage(transformImageUrl(rawImg) || DEFAULT_CATEGORY_FALLBACK);
     } else {
       setEditCategory(null);
       setFormData({
@@ -214,9 +219,8 @@ const Categories = () => {
   const validateForm = () => {
     const newErrors = {};
 
-    if (!formData.name.trim()) newErrors.name = 'Name is required';
-    // if (!formData.description.trim()) newErrors.description = 'Description is required';
-    if (!formData.image) newErrors.image = 'Image is required';
+    if (!formData.name.trim()) newErrors.name = 'Category name is required';
+    // Image is optional - backend and storefront use high quality handloom fallback if empty
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -432,7 +436,7 @@ const Categories = () => {
       status: subCategory.status,
       image: subCategory.image
     });
-    setSubCategoryPreviewImage(`${subCategory.image}`);
+    setSubCategoryPreviewImage(subCategory.image ? (transformImageUrl(subCategory.image) || DEFAULT_CATEGORY_FALLBACK) : '');
     setSubCategoryOpen(true);
   };
 
@@ -592,7 +596,9 @@ const Categories = () => {
       image: nestedSubCategory.image
     });
     if (nestedSubCategory.image) {
-      setSubCategoryPreviewImage(`${nestedSubCategory.image}`);
+      setSubCategoryPreviewImage(transformImageUrl(nestedSubCategory.image) || DEFAULT_CATEGORY_FALLBACK);
+    } else {
+      setSubCategoryPreviewImage('');
     }
     setNestedSubCategoryOpen(true);
   };
@@ -782,11 +788,12 @@ const Categories = () => {
                           {expandedCategory === category._id ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                         </IconButton>
                         <img
-                          src={`${category.cImage}`}
+                          src={transformImageUrl(Array.isArray(category.cImage) ? category.cImage[0] : category.cImage) || DEFAULT_CATEGORY_FALLBACK}
                           alt={category.cName}
                           className="category-image"
                           onError={(e) => {
                             e.target.onerror = null;
+                            e.target.src = DEFAULT_CATEGORY_FALLBACK;
                           }}
                         />
                         <div className="category-details">
@@ -929,12 +936,15 @@ const Categories = () => {
                                                 {isSubCategoryExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                                               </IconButton>
                                               <Avatar
-                                                src={subCategory.image ?
-                                                  `${subCategory.image}` :
-                                                  '/placeholder-image.png'
-                                                }
+                                                src={transformImageUrl(subCategory.image) || DEFAULT_CATEGORY_FALLBACK}
                                                 alt={subCategory.name}
                                                 sx={{ width: 40, height: 40 }}
+                                                imgProps={{
+                                                  onError: (e) => {
+                                                    e.target.onerror = null;
+                                                    e.target.src = DEFAULT_CATEGORY_FALLBACK;
+                                                  }
+                                                }}
                                               />
                                               <Typography>{subCategory.name}</Typography>
                                             </Box>
@@ -986,12 +996,15 @@ const Categories = () => {
                                                         <TableCell>
                                                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, pl: 6 }}>
                                                             <Avatar
-                                                              src={nestedSubCategory.image ?
-                                                                `${nestedSubCategory.image}` :
-                                                                '/placeholder-image.png'
-                                                              }
+                                                              src={transformImageUrl(nestedSubCategory.image) || DEFAULT_CATEGORY_FALLBACK}
                                                               alt={nestedSubCategory.name}
                                                               sx={{ width: 30, height: 30 }}
+                                                              imgProps={{
+                                                                onError: (e) => {
+                                                                  e.target.onerror = null;
+                                                                  e.target.src = DEFAULT_CATEGORY_FALLBACK;
+                                                                }
+                                                              }}
                                                             />
                                                             <Typography variant="body2">{nestedSubCategory.name}</Typography>
                                                           </Box>
@@ -1088,6 +1101,10 @@ const Categories = () => {
                 src={previewImage}
                 alt="Preview"
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => {
+                  e.target.onerror = null;
+                  e.target.src = DEFAULT_CATEGORY_FALLBACK;
+                }}
               />
             ) : (
               <>
@@ -1160,10 +1177,18 @@ const Categories = () => {
             onClick={handleSubmit}
             variant="contained"
             className="dialog-button"
-            color="primary"
+            startIcon={<SaveIcon />}
+            sx={{
+              backgroundColor: '#800020',
+              color: '#ffffff',
+              fontWeight: 700,
+              '&:hover': {
+                backgroundColor: '#5c0017',
+              },
+            }}
             disabled={loading}
           >
-            {loading ? <CircularProgress size={24} /> : (editCategory ? 'Update Category' : 'Add Category')}
+            {loading ? <CircularProgress size={24} color="inherit" /> : (editCategory ? 'Save Changes' : 'Save Category')}
           </Button>
         </DialogActions>
       </Dialog>

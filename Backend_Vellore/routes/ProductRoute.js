@@ -23,7 +23,8 @@ import {
   getProductByType,
   getProductsGroupedByName,
   getLowStockProducts,
-  quickUpdateStock
+  quickUpdateStock,
+  getNextProductCode
 } from "../controllers/Products.js";
 import { getProductsByCategory } from "../controllers/categoryControll.js";
 import { isAuth } from "../middelware/isAuth.js";
@@ -36,6 +37,8 @@ import { search } from "../controllers/searchController.js";
 const router = express.Router();
 
 // Admin routes (protected)
+router.get("/admin/product/next-code", isAdminAuth, isAdmin, getNextProductCode);
+router.get("/product/next-code", getNextProductCode);
 router.get("/admin/product/low-stock", isAdminAuth, isAdmin, getLowStockProducts);
 router.put("/admin/product/:id/stock", isAdminAuth, isAdmin, quickUpdateStock);
 router.patch("/admin/product/:id/stock", isAdminAuth, isAdmin, quickUpdateStock);

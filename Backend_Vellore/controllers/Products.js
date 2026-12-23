@@ -14,6 +14,59 @@ import {
 import { STOREFRONT_URL } from "../config/envConfig.js";
 import { sendPushNotification } from "../utils/pushNotification.js";
 
+// Helper to generate next sequential product code without duplicates (e.g. PID-001, PID-002, ...)
+export const generateNextProductCode = async () => {
+  const products = await productModel
+    .find({ pSku: { $regex: /^PID-\d+$/i } }, { pSku: 1 })
+    .lean();
+
+  let maxNum = 0;
+  for (const p of products) {
+    if (p.pSku) {
+      const match = p.pSku.match(/^PID-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) {
+          maxNum = num;
+        }
+      }
+    }
+  }
+
+  if (maxNum === 0) {
+    const totalCount = await productModel.countDocuments();
+    maxNum = totalCount;
+  }
+
+  let nextNum = maxNum + 1;
+  let candidate = `PID-${String(nextNum).padStart(3, "0")}`;
+
+  // Ensure no collision / duplicate in DB
+  while (await productModel.exists({ pSku: candidate })) {
+    nextNum++;
+    candidate = `PID-${String(nextNum).padStart(3, "0")}`;
+  }
+
+  return candidate;
+};
+
+// Controller to get next available Product Code
+export const getNextProductCode = async (req, res) => {
+  try {
+    const nextCode = await generateNextProductCode();
+    return res.status(200).json({
+      success: true,
+      nextCode,
+    });
+  } catch (error) {
+    console.error("Error generating next product code:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate next product code",
+    });
+  }
+};
+
 // Add new product
 export const createProduct = async (req, res) => {
   try {
@@ -68,7 +121,12 @@ export const createProduct = async (req, res) => {
       pis_voucher_50,
       pis_voucher_100,
       freeshipping,
+      pRating,
+      pReviewCount,
     } = req.body;
+
+    const safeRating = typeof pRating !== "undefined" && !isNaN(Number(pRating)) ? Number(pRating) : 0;
+    const safeReviewCount = typeof pReviewCount !== "undefined" && !isNaN(Number(pReviewCount)) ? Number(pReviewCount) : (safeRating > 0 ? 1 : 0);
 
     // Check if files or image URLs were uploaded
     let pImage = [];
@@ -104,6 +162,17 @@ export const createProduct = async (req, res) => {
     const safeStock = Number(pStock) || 0;
     const safeCanonical = pCanonicalUrl || `${STOREFRONT_URL}/product/${encodeURIComponent((pName || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`;
 
+    // Ensure unique, sequential product code (PID-xxx) without duplicates
+    let finalSku = pSku ? String(pSku).trim() : "";
+    if (!finalSku) {
+      finalSku = await generateNextProductCode();
+    } else {
+      const duplicateExists = await productModel.exists({ pSku: finalSku });
+      if (duplicateExists) {
+        finalSku = await generateNextProductCode();
+      }
+    }
+
     // Create product with user information
     const product = new productModel({
       pName,
@@ -120,7 +189,7 @@ export const createProduct = async (req, res) => {
       pOffer: pOffer === "undefined" ? 0 : Number(pOffer || 0),
       pStock: safeStock,
       lowStockThreshold: typeof lowStockThreshold !== "undefined" ? Number(lowStockThreshold) : 10,
-      pSku: pSku || "",
+      pSku: finalSku,
       pVideo: pVideo || "",
       pQuantity: pQuantity === "undefined" ? safeStock : Number(pQuantity || safeStock),
       pReturn: safeReturn,
@@ -138,6 +207,8 @@ export const createProduct = async (req, res) => {
       pCanonicalUrl: safeCanonical,
       pUrl: pUrl || "",
       schemaMarkup: schemaMarkup || "",
+      pRating: safeRating,
+      pReviewCount: safeReviewCount,
     });
 
     await product.save();
@@ -698,6 +769,8 @@ export const updateProduct = async (req, res) => {
       pis_voucher_100,
       freeshipping,
       schemaMarkup,
+      pRating,
+      pReviewCount,
     } = req.body;
 
     // Helper to safely parse numeric values avoiding NaN cast errors
@@ -724,6 +797,8 @@ export const updateProduct = async (req, res) => {
     const safeTax = parseSafeNumber(pTax);
     const safeLowStock = parseSafeNumber(lowStockThreshold);
     const safeReturnDays = parseSafeNumber(pReturnDays);
+    const safeRating = parseSafeNumber(pRating);
+    const safeReviewCount = parseSafeNumber(pReviewCount);
 
     // RBAC: Restrict price changes to admin/owner/super_admin
     if (safePrice !== undefined && safePrice !== existingProduct.pPrice) {
@@ -732,6 +807,27 @@ export const updateProduct = async (req, res) => {
           success: false,
           message: "Permission Denied: Inventory staff are not authorized to modify product prices. Please contact an Admin."
         });
+      }
+    }
+
+    // Product code duplicate validation & sequential fallback
+    let finalUpdateSku = undefined;
+    if (typeof pSku !== "undefined") {
+      const cleanSku = String(pSku).trim();
+      if (cleanSku) {
+        const duplicateSku = await productModel.findOne({
+          pSku: cleanSku,
+          _id: { $ne: productId },
+        });
+        if (duplicateSku) {
+          return res.status(400).json({
+            success: false,
+            message: `Product Code "${cleanSku}" is already in use by another product. Duplicate codes are not allowed.`,
+          });
+        }
+        finalUpdateSku = cleanSku;
+      } else {
+        finalUpdateSku = existingProduct.pSku || await generateNextProductCode();
       }
     }
 
@@ -752,7 +848,7 @@ export const updateProduct = async (req, res) => {
       ...(safeStock !== undefined && { pStock: safeStock }),
       ...(safeQuantity !== undefined && { pQuantity: safeQuantity }),
       ...(safeLowStock !== undefined && { lowStockThreshold: safeLowStock }),
-      ...(typeof pSku !== "undefined" && { pSku }),
+      ...(finalUpdateSku !== undefined && { pSku: finalUpdateSku }),
       ...(typeof pVideo !== "undefined" && { pVideo }),
       ...(pReturn && { pReturn }),
       ...(safeReturnDays !== undefined && { pReturnDays: safeReturnDays }),
@@ -768,6 +864,8 @@ export const updateProduct = async (req, res) => {
       pCanonicalUrl,
       pUrl,
       schemaMarkup,
+      ...(safeRating !== undefined && { pRating: safeRating }),
+      ...(safeReviewCount !== undefined && { pReviewCount: safeReviewCount }),
     };
 
     // Handle image updates
@@ -802,6 +900,28 @@ export const updateProduct = async (req, res) => {
         runValidators: true,
       },
     );
+
+    // Keep associated default or zero-priced variants in sync if price was updated
+    if (safePrice !== undefined && safePrice > 0) {
+      await ProductVariant.updateMany(
+        {
+          productId: updatedProduct._id,
+          $or: [
+            { isDefault: true },
+            { price: 0 },
+            { price: { $exists: false } },
+            { price: null },
+          ],
+        },
+        {
+          $set: {
+            price: safePrice,
+            ...(safePreviousPrice !== undefined && safePreviousPrice > 0 ? { previousPrice: safePreviousPrice } : {}),
+            ...(safeOffer !== undefined ? { offer: safeOffer } : {}),
+          },
+        }
+      );
+    }
 
     // Send detailed response
     return res.status(200).json({

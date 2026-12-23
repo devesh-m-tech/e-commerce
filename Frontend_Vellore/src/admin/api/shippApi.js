@@ -29,5 +29,15 @@ export const shippingApi = {
     } catch (error) {
       throw error.response?.data || { message: 'Failed to create delivery information' };
     }
+  },
+
+  // Delete delivery information
+  deleteDeliveryInfo: async (id) => {
+    try {
+      const response = await axiosInstance.delete(`/delivery/${id}`);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to delete delivery information' };
+    }
   }
 };

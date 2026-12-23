@@ -32,7 +32,9 @@ import {
   Checkbox,
   FormControlLabel,
   Autocomplete,
+  Rating,
 } from "@mui/material";
+import StarIcon from "@mui/icons-material/Star";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -52,6 +54,8 @@ import WarningIcon from "@mui/icons-material/Warning";
 import AddPhotoAlternateIcon from "@mui/icons-material/AddPhotoAlternate";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import CloseIcon from "@mui/icons-material/Close";
+import SaveIcon from "@mui/icons-material/Save";
+import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import * as XLSX from "xlsx";
 import { useSnackbar } from "notistack";
 import "../styles/Products.css";
@@ -64,6 +68,7 @@ import { variantApi } from "../api/variantApi";
 import { useLocation } from "react-router-dom";
 import usePermissions from "../hooks/usePermissions";
 import { PERMISSIONS, ACTIONS } from "../constants/permissions";
+import { transformImageUrl } from "../../APi/utils";
 
 const Products = () => {
   const fileInputRef1 = useRef(null);
@@ -114,6 +119,10 @@ const Products = () => {
     imagesToDelete: [],
     pSubCategory: "",
     pNestedSubCategory: "",
+    pPrice: "",
+    pPreviousPrice: "",
+    pOffer: "",
+    pStock: "",
     tax: "5",
     return: "no",
     returnDays: "",
@@ -130,6 +139,8 @@ const Products = () => {
     pis_voucher_50: false,
     pis_voucher_100: false,
     freeshipping: false,
+    pRating: 0,
+    pReviewCount: "",
   });
   const [errors, setErrors] = useState({});
   const [categoryDialog, setCategoryDialog] = useState(false);
@@ -478,7 +489,7 @@ const Products = () => {
     }
   }, [categories, formData.pCategory]);
 
-  const handleOpen = (product = null) => {
+  const handleOpen = async (product = null) => {
     if (product && !canWrite(PERMISSIONS.PRODUCTS)) {
       enqueueSnackbar("You do not have permission to edit products", {
         variant: "error",
@@ -501,6 +512,10 @@ const Products = () => {
         imagesToDelete: [],
         pSubCategory: product.pSubCategory || "",
         pNestedSubCategory: product.pNestedSubCategory || "",
+        pPrice: product.pPrice !== undefined && product.pPrice !== null ? String(product.pPrice) : "",
+        pPreviousPrice: product.pPreviousPrice !== undefined && product.pPreviousPrice !== null ? String(product.pPreviousPrice) : "",
+        pOffer: product.pOffer !== undefined && product.pOffer !== null ? String(product.pOffer) : "",
+        pStock: product.pStock !== undefined && product.pStock !== null ? String(product.pStock) : (product.pQuantity !== undefined && product.pQuantity !== null ? String(product.pQuantity) : ""),
         tax: product.pTax || "5",
         return: product.pReturn || "no",
         returnDays: product.pReturnDays || "",
@@ -517,6 +532,8 @@ const Products = () => {
         pis_voucher_50: Boolean(product.pis_voucher_50) || false,
         pis_voucher_100: Boolean(product.pis_voucher_100) || false,
         freeshipping: Boolean(product.freeshipping),
+        pRating: product.pRating !== undefined && product.pRating !== null ? Number(product.pRating) : 0,
+        pReviewCount: product.pReviewCount !== undefined && product.pReviewCount !== null ? String(product.pReviewCount) : "",
       });
       // console.log('FormData freeshipping set to:', Boolean(product.freeshipping));
       setImagePreviews(product.pImage || []);
@@ -537,6 +554,13 @@ const Products = () => {
         }
       }
     } else {
+      let nextCode = "";
+      try {
+        nextCode = await productApi.getNextProductCode();
+      } catch (err) {
+        console.warn("Could not fetch next product code:", err);
+      }
+
       setEditProduct(null);
       setFormData({
         name: "",
@@ -549,11 +573,15 @@ const Products = () => {
         imagesToDelete: [],
         pSubCategory: "",
         pNestedSubCategory: "",
+        pPrice: "",
+        pPreviousPrice: "",
+        pOffer: "",
+        pStock: "",
         tax: "5",
         return: "no",
         returnDays: "",
         pType: "product",
-        pSku: "",
+        pSku: nextCode || "",
         pVideo: "",
         lowStockThreshold: 10,
         pMetaTitle: "",
@@ -565,6 +593,8 @@ const Products = () => {
         pis_voucher_50: false,
         pis_voucher_100: false,
         freeshipping: false,
+        pRating: 0,
+        pReviewCount: "",
       });
       setImagePreviews([]);
       setSubcategories([]);
@@ -772,6 +802,14 @@ const Products = () => {
           variant: "info",
         });
       }
+      const priceNum = Number(formData.pPrice) || 0;
+      const prevPriceNum = Number(formData.pPreviousPrice) || 0;
+      let offerNum = Number(formData.pOffer) || 0;
+      if (!offerNum && prevPriceNum > priceNum && prevPriceNum > 0) {
+        offerNum = Math.round(((prevPriceNum - priceNum) / prevPriceNum) * 100);
+      }
+      const stockNum = Number(formData.pStock) || 0;
+
       const productData = {
         pName: formData.name,
         pMetaTitle: formData.pMetaTitle,
@@ -784,11 +822,11 @@ const Products = () => {
         pCategory: formData.category,
         pShortDescription: formData.shortDescription,
         pDescription: formData.description,
-        pPrice: editProduct?.pPrice !== undefined ? Number(editProduct.pPrice) : 0,
-        pPreviousPrice: editProduct?.pPreviousPrice !== undefined ? Number(editProduct.pPreviousPrice) : 0,
-        pOffer: editProduct?.pOffer !== undefined ? Number(editProduct.pOffer) : 0,
-        pStock: editProduct?.pStock !== undefined ? Number(editProduct.pStock) : 0,
-        pQuantity: editProduct?.pQuantity !== undefined ? Number(editProduct.pQuantity) : 0,
+        pPrice: priceNum,
+        pPreviousPrice: prevPriceNum,
+        pOffer: offerNum,
+        pStock: stockNum,
+        pQuantity: stockNum,
         pTax: formData.tax || "5",
         pStatus: formData.status || "active",
         pSubCategory: formData.pSubCategory || "",
@@ -803,6 +841,10 @@ const Products = () => {
         pis_voucher_50: formData.pis_voucher_50 || false,
         pis_voucher_100: formData.pis_voucher_100 || false,
         freeshipping: formData.freeshipping || false,
+        pRating: Number(formData.pRating) || 0,
+        pReviewCount: formData.pReviewCount !== "" && !isNaN(Number(formData.pReviewCount))
+          ? Number(formData.pReviewCount)
+          : (Number(formData.pRating) > 0 ? 1 : 0),
         images: formData.images,
         imagesToDelete: formData.imagesToDelete,
       };
@@ -860,6 +902,12 @@ const Products = () => {
     if (!formData.description.trim())
       newErrors.description = "Full description is required";
     if (!formData.category) newErrors.category = "Category is required";
+    if (formData.pPrice === "" || isNaN(Number(formData.pPrice)) || Number(formData.pPrice) < 0) {
+      newErrors.pPrice = "Valid selling price is required";
+    }
+    if (formData.pStock === "" || isNaN(Number(formData.pStock)) || Number(formData.pStock) < 0) {
+      newErrors.pStock = "Stock quantity is required";
+    }
 
     // Validate minimum 3 images requirement
     const validImages = formData.images.filter((img) => img);
@@ -1046,6 +1094,24 @@ const Products = () => {
       return;
     }
 
+    // Auto-calculate offer when price or previousPrice change
+    if (name === "pPrice" || name === "pPreviousPrice") {
+      const nextPrice = name === "pPrice" ? value : formData.pPrice;
+      const nextPrevPrice = name === "pPreviousPrice" ? value : formData.pPreviousPrice;
+      const priceNum = Number(nextPrice);
+      const prevPriceNum = Number(nextPrevPrice);
+      let calculatedOffer = formData.pOffer;
+      if (prevPriceNum > 0 && priceNum > 0 && prevPriceNum > priceNum) {
+        calculatedOffer = String(Math.round(((prevPriceNum - priceNum) / prevPriceNum) * 100));
+      }
+      setFormData((prev) => ({
+        ...prev,
+        [name]: value,
+        pOffer: calculatedOffer,
+      }));
+      return;
+    }
+
     // Handle numeric fields
     if (["tax"].includes(name)) {
       const numValue = value === "" ? "" : Number(value);
@@ -1108,10 +1174,7 @@ const Products = () => {
 
   const validateCategoryForm = () => {
     const errors = {};
-    if (!newCategory.name.trim()) errors.name = "Name is required";
-    if (!newCategory.description.trim())
-      errors.description = "Description is required";
-    if (!newCategory.image) errors.image = "Image is required";
+    if (!newCategory.name.trim()) errors.name = "Category name is required";
     setCategoryErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -2042,7 +2105,7 @@ const Products = () => {
     <Box className="admin-page-container">
       <AdminPageHeader
         title="Products Catalog"
-        subtitle="Manage luxury pure silk sarees, bridal collections, SKU codes, and inventory"
+        subtitle="Manage luxury pure silk sarees, bridal collections, product codes, and inventory"
         icon={InventoryIcon}
         badges={[
           { label: 'Total Products', count: totalProductsCount },
@@ -2058,7 +2121,7 @@ const Products = () => {
       />
 
       <AdminTableToolbar
-        searchPlaceholder="Search products by title, SKU, category, brand, or description..."
+        searchPlaceholder="Search products by title, product code, category, brand, or description..."
         searchQuery={searchQuery}
         onSearchChange={(val) => {
           setSearchQuery(val);
@@ -2169,10 +2232,23 @@ const Products = () => {
                           {product.pName}
                         </Typography>
                         {product.pSku && (
-                          <Typography variant="caption" className="font-number" sx={{ color: "#6D1734", fontWeight: 700 }}>
-                            SKU: {product.pSku}
+                          <Typography variant="caption" className="font-number" sx={{ color: "#6D1734", fontWeight: 700, bgcolor: "#FDF8F0", px: 1, py: 0.3, borderRadius: 1, border: "1px solid #E5D5C5", display: "inline-block", width: "fit-content" }}>
+                            Product Code: {product.pSku}
                           </Typography>
                         )}
+                        <Typography variant="body2" sx={{ color: "#800020", fontWeight: 700 }} className="font-number">
+                          Price: ₹{product.pPrice ?? 0}
+                          {Number(product.pPreviousPrice) > Number(product.pPrice) && (
+                            <span style={{ textDecoration: 'line-through', color: '#888', marginLeft: 8, fontSize: '0.85em', fontWeight: 400 }}>
+                              ₹{product.pPreviousPrice}
+                            </span>
+                          )}
+                          {Number(product.pOffer) > 0 && (
+                            <span style={{ color: '#2e7d32', marginLeft: 6, fontSize: '0.85em', fontWeight: 600 }}>
+                              ({product.pOffer}% off)
+                            </span>
+                          )}
+                        </Typography>
                         <Typography variant="body2" color="text.secondary" className="font-number">
                           Stock: <strong>{product.pStock ?? product.pQuantity ?? 0} pcs</strong>
                         </Typography>
@@ -2401,13 +2477,196 @@ const Products = () => {
 
       <Dialog open={open} onClose={handleClose} maxWidth="md" fullWidth>
         <form onSubmit={handleSubmit}>
-          <DialogTitle className="dialog-title">
-            {editProduct ? "Edit Product" : "Add Product"}
+          <DialogTitle className="dialog-title" sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <Typography variant="h6" sx={{ fontWeight: 700, color: "#2c1810" }}>
+              {editProduct ? `Edit Product: ${formData.name || editProduct.pName || ""}` : "Add New Product"}
+            </Typography>
+            {editProduct && (
+              <Chip
+                label={`Current Rate: ₹${formData.pPrice || 0} | Stock: ${formData.pStock || 0}`}
+                size="small"
+                sx={{ bgcolor: "#800020", color: "#fff", fontWeight: 700, fontSize: "0.8rem" }}
+              />
+            )}
           </DialogTitle>
           <DialogContent className="dialog-content">
             <Box className="form-grid">
+              {/* 1. Basic Name & SKU */}
+              <Grid container spacing={2}>
+                <Grid item xs={12} sm={8}>
+                  <TextField
+                    className="form-field"
+                    fullWidth
+                    label="Product Name"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleChange}
+                    required
+                    error={!!errors.name}
+                    helperText={errors.name}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    className="form-field"
+                    fullWidth
+                    label="Product Code"
+                    name="pSku"
+                    value={formData.pSku}
+                    onChange={handleChange}
+                    placeholder="e.g. PID-001"
+                    helperText="Auto-generated unique code (e.g. PID-001)"
+                  />
+                </Grid>
+              </Grid>
+
+              {/* 2. Product Rate, MRP & Stock (PROMINENT AT TOP) */}
+              <Box sx={{ p: 2.5, bgcolor: "#fffdf9", borderRadius: 2, border: "2px solid #C5A15A", my: 1.5, boxShadow: "0 2px 10px rgba(197, 161, 90, 0.15)" }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: "#800020", mb: 2, display: "flex", alignItems: "center", gap: 1 }}>
+                  <CurrencyRupeeIcon fontSize="small" sx={{ color: "#C5A15A" }} /> Product Rate & Pricing Details (Rate / விலை & Stock)
+                </Typography>
+                <Grid container spacing={2}>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      className="form-field"
+                      fullWidth
+                      required
+                      type="number"
+                      label="Product Rate / Selling Price (₹)"
+                      name="pPrice"
+                      value={formData.pPrice}
+                      onChange={handleChange}
+                      error={!!errors.pPrice}
+                      helperText={errors.pPrice || "Final selling rate to customer"}
+                      InputProps={{
+                        startAdornment: <InputAdornment position="start" sx={{ fontWeight: 700, color: "#800020" }}>₹</InputAdornment>,
+                        inputProps: { min: 0, step: "any" },
+                      }}
+                      sx={{
+                        "& .MuiOutlinedInput-root": {
+                          fontWeight: 700,
+                          fontSize: "1.05rem",
+                          bgcolor: "#ffffff"
+                        }
+                      }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      className="form-field"
+                      fullWidth
+                      type="number"
+                      label="Original MRP Rate (₹)"
+                      name="pPreviousPrice"
+                      value={formData.pPreviousPrice}
+                      onChange={handleChange}
+                      helperText="Original strike-through MRP"
+                      InputProps={{
+                        startAdornment: <InputAdornment position="start">₹</InputAdornment>,
+                        inputProps: { min: 0, step: "any" },
+                      }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      className="form-field"
+                      fullWidth
+                      type="number"
+                      label="Discount / Offer (%)"
+                      name="pOffer"
+                      value={formData.pOffer}
+                      onChange={handleChange}
+                      helperText={
+                        formData.pPreviousPrice && formData.pPrice && Number(formData.pPreviousPrice) > Number(formData.pPrice)
+                          ? `Auto calculated: ${Math.round(((Number(formData.pPreviousPrice) - Number(formData.pPrice)) / Number(formData.pPreviousPrice)) * 100)}% off`
+                          : "Discount percentage"
+                      }
+                      InputProps={{
+                        endAdornment: <InputAdornment position="end">%</InputAdornment>,
+                        inputProps: { min: 0, max: 100 },
+                      }}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <TextField
+                      className="form-field"
+                      fullWidth
+                      required
+                      type="number"
+                      label="Available Stock (Units)"
+                      name="pStock"
+                      value={formData.pStock}
+                      onChange={handleChange}
+                      error={!!errors.pStock}
+                      helperText={errors.pStock || "Units in inventory"}
+                      InputProps={{
+                        startAdornment: <InputAdornment position="start"><InventoryIcon fontSize="small" /></InputAdornment>,
+                        inputProps: { min: 0 },
+                      }}
+                      sx={{
+                        "& .MuiOutlinedInput-root": {
+                          fontWeight: 600,
+                          bgcolor: "#ffffff"
+                        }
+                      }}
+                    />
+                  </Grid>
+                </Grid>
+              </Box>
+
+              {/* Product Rating & Social Proof */}
+              <Box sx={{ p: 2, bgcolor: "#fffdf0", borderRadius: 2, border: "1px dashed #C5A15A", my: 1.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800, color: "#800020", mb: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
+                  <StarIcon fontSize="small" sx={{ color: "#C5A15A" }} /> Storefront Star Rating & Reviews (நட்சத்திர மதிப்பீடு & Reviews)
+                </Typography>
+                <Grid container spacing={2} alignItems="center">
+                  <Grid item xs={12} sm={6}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, bgcolor: "#fff", p: 1.5, borderRadius: 1.5, border: "1px solid #e0d8c3" }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600, color: "#555" }}>
+                        Stars:
+                      </Typography>
+                      <Rating
+                        name="product-rating"
+                        value={Number(formData.pRating || 0)}
+                        precision={0.5}
+                        onChange={(event, newValue) => {
+                          setFormData((prev) => ({ ...prev, pRating: newValue || 0 }));
+                        }}
+                        sx={{
+                          color: "#C5A15A",
+                          "& .MuiRating-iconFilled": { color: "#C5A15A" },
+                          "& .MuiRating-iconHover": { color: "#A88338" },
+                        }}
+                      />
+                      <Typography variant="body2" sx={{ fontWeight: 700, color: "#800020", minWidth: 40 }}>
+                        {Number(formData.pRating || 0).toFixed(1)} ★
+                      </Typography>
+                    </Box>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <TextField
+                      className="form-field"
+                      fullWidth
+                      type="number"
+                      size="small"
+                      label="Review Count (எத்தனை Reviews)"
+                      name="pReviewCount"
+                      value={formData.pReviewCount}
+                      onChange={handleChange}
+                      placeholder="e.g. 15"
+                      helperText="Optional: Leave empty to auto-set 1 if rating > 0"
+                      InputProps={{
+                        inputProps: { min: 0 },
+                      }}
+                      sx={{ bgcolor: "#fff" }}
+                    />
+                  </Grid>
+                </Grid>
+              </Box>
+
+              {/* 3. Product Images */}
               <Grid item xs={12}>
-                <Typography variant="subtitle1" gutterBottom>
+                <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 600, mt: 1 }}>
                   Product Images
                 </Typography>
                 <Typography
@@ -2426,8 +2685,8 @@ const Products = () => {
                         key={index}
                         sx={{
                           position: "relative",
-                          width: 150,
-                          height: 150,
+                          width: 120,
+                          height: 120,
                           border: "2px dashed #ccc",
                           borderRadius: 2,
                           display: "flex",
@@ -2474,7 +2733,7 @@ const Products = () => {
                                 handleRemoveImage(index);
                               }}
                             >
-                              <DeleteIcon />
+                              <DeleteIcon fontSize="small" />
                             </IconButton>
                           </>
                         ) : (
@@ -2486,15 +2745,16 @@ const Products = () => {
                               display: "flex",
                               flexDirection: "column",
                               alignItems: "center",
-                              gap: 1,
+                              gap: 0.5,
                             }}
                           >
                             <AddCircleOutlineIcon
-                              sx={{ fontSize: 40, color: "text.secondary" }}
+                              sx={{ fontSize: 32, color: "text.secondary" }}
                             />
                             <Typography
                               variant="caption"
                               color="text.secondary"
+                              sx={{ fontSize: "0.75rem" }}
                             >
                               Add Image
                             </Typography>
@@ -2516,34 +2776,6 @@ const Products = () => {
                     {errors.images}
                   </Typography>
                 )}
-              </Grid>
-
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={8}>
-                  <TextField
-                    className="form-field"
-                    fullWidth
-                    label="Product Name"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    required
-                    error={!!errors.name}
-                    helperText={errors.name}
-                  />
-                </Grid>
-                <Grid item xs={12} sm={4}>
-                  <TextField
-                    className="form-field"
-                    fullWidth
-                    label="Product SKU / Code"
-                    name="pSku"
-                    value={formData.pSku}
-                    onChange={handleChange}
-                    placeholder="e.g. SDS-KAN-001"
-                    helperText="Unique SKU identifier"
-                  />
-                </Grid>
               </Grid>
 
               <Grid container spacing={2}>
@@ -2707,7 +2939,7 @@ const Products = () => {
                           >
                             {category.cImage && (
                               <Avatar
-                                src={`${category.cImage}`}
+                                src={transformImageUrl(Array.isArray(category.cImage) ? category.cImage[0] : category.cImage)}
                                 alt={category.cName}
                                 sx={{ width: 24, height: 24 }}
                               />
@@ -2983,22 +3215,41 @@ const Products = () => {
               Cancel
             </Button>
             <Button
-              className="dialog-button"
+              className="dialog-button dialog-button-save"
               type="submit"
               variant="contained"
+              startIcon={<SaveIcon />}
               disabled={categories.length === 0 || loading}
+              sx={{
+                backgroundColor: "#800020",
+                color: "#ffffff",
+                fontWeight: 700,
+                fontSize: "0.95rem",
+                px: 3.5,
+                py: 1,
+                borderRadius: "8px",
+                boxShadow: "0 4px 14px rgba(128, 0, 32, 0.35)",
+                "&:hover": {
+                  backgroundColor: "#5c0017",
+                  boxShadow: "0 6px 18px rgba(128, 0, 32, 0.5)",
+                },
+                "&.Mui-disabled": {
+                  backgroundColor: "#cccccc",
+                  color: "#666666",
+                },
+              }}
             >
               {loading ? (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  <CircularProgress size={20} />
-                  <Typography variant="body2">
-                    {editProduct ? "Updating..." : "Creating..."}
+                  <CircularProgress size={20} color="inherit" />
+                  <Typography variant="body2" sx={{ color: "inherit", fontWeight: 700 }}>
+                    {editProduct ? "Saving Changes..." : "Saving Product..."}
                   </Typography>
                 </Box>
               ) : editProduct ? (
-                "Update Product"
+                "Save Changes"
               ) : (
-                "Add Product"
+                "Save Product"
               )}
             </Button>
           </DialogActions>
@@ -3024,12 +3275,12 @@ const Products = () => {
       >
         <DialogTitle className="dialog-title">Add New Category</DialogTitle>
         <DialogContent className="dialog-content">
-          <Box className="form-grid">
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
             <Box
               className={`image-upload-container ${
                 categoryErrors.image ? "has-error" : ""
               }`}
-              onClick={() => categoryImageRef.current.click()}
+              onClick={() => categoryImageRef.current && categoryImageRef.current.click()}
               sx={{
                 backgroundImage: categoryPreviewImage
                   ? `url(${categoryPreviewImage})`
@@ -3037,37 +3288,134 @@ const Products = () => {
                 backgroundSize: "cover",
                 backgroundPosition: "center",
                 cursor: "pointer",
-                height: 200,
+                height: 160,
                 width: "100%",
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
                 border: "2px dashed",
-                borderColor: categoryErrors.image ? "error.main" : "divider",
-                borderRadius: 1,
+                borderColor: categoryErrors.image ? "error.main" : "#c5a15a",
+                borderRadius: 2,
+                backgroundColor: "#faf7f2",
                 "&:hover": {
-                  borderColor: "primary.main",
-                  opacity: 0.8,
+                  borderColor: "#800020",
+                  opacity: 0.9,
                 },
               }}
             >
-              {!categoryPreviewImage && (
+              {!categoryPreviewImage ? (
                 <>
-                  <CloudUploadIcon className="image-upload-icon" />
-                  <Typography className="image-upload-text">
-                    Click to upload image
+                  <CloudUploadIcon sx={{ fontSize: 40, color: "#800020", mb: 1 }} />
+                  <Typography variant="body2" sx={{ fontWeight: 600, color: "#2c1810" }}>
+                    Click to upload category image (Optional)
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    PNG, JPG, or WEBP up to 5MB
                   </Typography>
                 </>
-              )}
-              {categoryErrors.image && (
-                <Typography className="error-text">
-                  {categoryErrors.image}
+              ) : (
+                <Typography
+                  variant="caption"
+                  sx={{
+                    bgcolor: "rgba(0,0,0,0.6)",
+                    color: "white",
+                    px: 1.5,
+                    py: 0.5,
+                    borderRadius: 1,
+                  }}
+                >
+                  Click to replace image
                 </Typography>
               )}
             </Box>
+            <input
+              type="file"
+              accept="image/*"
+              ref={categoryImageRef}
+              style={{ display: "none" }}
+              onChange={handleCategoryImageUpload}
+            />
+
+            <TextField
+              fullWidth
+              required
+              label="Category Name"
+              value={newCategory.name}
+              onChange={(e) =>
+                setNewCategory((prev) => ({ ...prev, name: e.target.value }))
+              }
+              error={!!categoryErrors.name}
+              helperText={categoryErrors.name || "Enter category name"}
+            />
+
+            <TextField
+              fullWidth
+              multiline
+              rows={2}
+              label="Description (Optional)"
+              value={newCategory.description}
+              onChange={(e) =>
+                setNewCategory((prev) => ({
+                  ...prev,
+                  description: e.target.value,
+                }))
+              }
+              helperText="Brief summary for this category"
+            />
+
+            <FormControl fullWidth>
+              <InputLabel>Status</InputLabel>
+              <Select
+                value={newCategory.status}
+                label="Status"
+                onChange={(e) =>
+                  setNewCategory((prev) => ({
+                    ...prev,
+                    status: e.target.value,
+                  }))
+                }
+              >
+                <MenuItem value="active">Active</MenuItem>
+                <MenuItem value="inactive">Inactive</MenuItem>
+              </Select>
+            </FormControl>
           </Box>
         </DialogContent>
+        <DialogActions sx={{ p: 2, gap: 1 }}>
+          <Button
+            onClick={() => {
+              setCategoryDialog(false);
+              setCategoryPreviewImage("");
+              setNewCategory({
+                name: "",
+                description: "",
+                image: "",
+                status: "active",
+              });
+              setCategoryErrors({});
+            }}
+            variant="outlined"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleAddNewCategory}
+            variant="contained"
+            disabled={loading || !newCategory.name.trim()}
+            startIcon={<SaveIcon />}
+            sx={{
+              backgroundColor: "#800020",
+              color: "#ffffff",
+              fontWeight: 700,
+              "&:hover": {
+                backgroundColor: "#5c0017",
+              },
+            }}
+          >
+            {loading ? "Saving..." : "Save Category"}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       <Dialog
@@ -3919,11 +4267,12 @@ const Products = () => {
       />
     </Grid>
 
-    {/* Offer Price */}
+    {/* Offer Price / Rate */}
     <Grid item xs={12} sm={6} md={4}>
       <TextField
         fullWidth
-        label="Offer Price"
+        required
+        label="Variant Rate / Selling Price (₹) *"
         type="number"
         value={variantFormData.price}
         onChange={(e) => {
@@ -3947,7 +4296,7 @@ const Products = () => {
     <Grid item xs={12} sm={6} md={4}>
       <TextField
         fullWidth
-        label="MRP"
+        label="MRP Rate (₹)"
         type="number"
         value={variantFormData.previousPrice}
         onChange={(e) => {

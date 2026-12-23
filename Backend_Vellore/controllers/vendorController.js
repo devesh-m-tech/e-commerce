@@ -841,3 +841,309 @@ async function getVendorProducts(vendorId) {
     const products = await productModel.find({ vendorId }).select('_id');
     return products.map(p => p._id);
 }
+
+// ─────────────────────────────────────────────────────────────
+// ADMIN VENDOR MANAGEMENT & PAYOUTS
+// ─────────────────────────────────────────────────────────────
+
+// Admin: Create a new Artisan / Vendor directly
+export const createVendorAdmin = async (req, res) => {
+    try {
+        const {
+            vendorName,
+            email,
+            phoneNumber,
+            password,
+            businessName,
+            businessType,
+            productCategory,
+            craftSpeciality,
+            experienceYears,
+            address,
+            city,
+            state,
+            pincode,
+            bankName,
+            accountNumber,
+            accountHolderName,
+            ifscCode,
+            branch,
+            upiId,
+            commissionRate,
+            isVerified,
+            status
+        } = req.body;
+
+        if (!vendorName || !email || !phoneNumber) {
+            return res.status(400).json({
+                success: false,
+                message: "Artisan/Vendor name, email, and phone number are required."
+            });
+        }
+
+        const existingEmail = await Vendor.findOne({ email: email.toLowerCase().trim() });
+        if (existingEmail) {
+            return res.status(400).json({
+                success: false,
+                message: "An artisan/vendor with this email already exists."
+            });
+        }
+
+        const existingPhone = await Vendor.findOne({ phoneNumber: phoneNumber.trim() });
+        if (existingPhone) {
+            return res.status(400).json({
+                success: false,
+                message: "An artisan/vendor with this phone number already exists."
+            });
+        }
+
+        // Build clean bankDetails
+        const bankDetails = {};
+        if (bankName) bankDetails.bankName = bankName;
+        if (accountNumber && accountNumber.trim()) bankDetails.accountNumber = accountNumber.trim();
+        if (accountHolderName) bankDetails.accountHolderName = accountHolderName;
+        if (ifscCode) bankDetails.ifscCode = ifscCode.toUpperCase().trim();
+        if (branch) bankDetails.branch = branch;
+        if (upiId) bankDetails.upiId = upiId.trim();
+
+        const vendor = new Vendor({
+            vendorName: vendorName.trim(),
+            email: email.toLowerCase().trim(),
+            phoneNumber: phoneNumber.trim(),
+            password: password || 'Artisan@123',
+            emailVerified: true,
+            registrationStep: 5,
+            businessInfo: {
+                businessName: businessName || vendorName,
+                businessType: businessType || 'Master Weaver / Artisan',
+                productCategory: productCategory || 'Pure Silk Sarees & Ethnic Wear',
+                craftSpeciality: craftSpeciality || '',
+                experienceYears: Number(experienceYears) || 0,
+                address: address || '',
+                city: city || 'Vellore',
+                state: state || 'Tamil Nadu',
+                pincode: pincode || ''
+            },
+            bankDetails,
+            payouts: [],
+            commissionRate: Number(commissionRate) || 0,
+            isVerified: isVerified !== undefined ? Boolean(isVerified) : true,
+            status: status || 'active',
+            adminApproval: {
+                status: isVerified === false ? 'pending' : 'approved',
+                message: 'Approved by Administrator',
+                updatedAt: new Date()
+            }
+        });
+
+        await vendor.save();
+
+        res.status(201).json({
+            success: true,
+            message: "Artisan / Vendor created successfully.",
+            vendor
+        });
+    } catch (error) {
+        console.error("Error creating vendor by admin:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to create artisan / vendor."
+        });
+    }
+};
+
+// Admin: Update vendor details
+export const updateVendorAdmin = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const vendor = await Vendor.findById(id);
+        if (!vendor) {
+            return res.status(404).json({ success: false, message: "Vendor not found." });
+        }
+
+        const {
+            vendorName,
+            phoneNumber,
+            password,
+            businessName,
+            businessType,
+            productCategory,
+            craftSpeciality,
+            experienceYears,
+            address,
+            city,
+            state,
+            pincode,
+            bankName,
+            accountNumber,
+            accountHolderName,
+            ifscCode,
+            branch,
+            upiId,
+            commissionRate,
+            isVerified,
+            status,
+            adminApprovalStatus
+        } = req.body;
+
+        if (vendorName) vendor.vendorName = vendorName.trim();
+        if (phoneNumber) vendor.phoneNumber = phoneNumber.trim();
+        if (password) vendor.password = password;
+        if (status) vendor.status = status;
+        if (isVerified !== undefined) vendor.isVerified = Boolean(isVerified);
+        if (commissionRate !== undefined) vendor.commissionRate = Number(commissionRate);
+
+        if (adminApprovalStatus) {
+            vendor.adminApproval = {
+                status: adminApprovalStatus,
+                message: adminApprovalStatus === 'approved' ? 'Approved by Admin' : 'Updated by Admin',
+                updatedAt: new Date()
+            };
+            if (adminApprovalStatus === 'approved') {
+                vendor.isVerified = true;
+            }
+        }
+
+        // Update businessInfo
+        vendor.businessInfo = {
+            ...vendor.businessInfo,
+            businessName: businessName !== undefined ? businessName : vendor.businessInfo?.businessName,
+            businessType: businessType !== undefined ? businessType : vendor.businessInfo?.businessType,
+            productCategory: productCategory !== undefined ? productCategory : vendor.businessInfo?.productCategory,
+            craftSpeciality: craftSpeciality !== undefined ? craftSpeciality : vendor.businessInfo?.craftSpeciality,
+            experienceYears: experienceYears !== undefined ? Number(experienceYears) : vendor.businessInfo?.experienceYears,
+            address: address !== undefined ? address : vendor.businessInfo?.address,
+            city: city !== undefined ? city : vendor.businessInfo?.city,
+            state: state !== undefined ? state : vendor.businessInfo?.state,
+            pincode: pincode !== undefined ? pincode : vendor.businessInfo?.pincode,
+        };
+
+        // Update bankDetails
+        vendor.bankDetails = {
+            ...vendor.bankDetails,
+            bankName: bankName !== undefined ? bankName : vendor.bankDetails?.bankName,
+            accountNumber: accountNumber && accountNumber.trim() ? accountNumber.trim() : vendor.bankDetails?.accountNumber,
+            accountHolderName: accountHolderName !== undefined ? accountHolderName : vendor.bankDetails?.accountHolderName,
+            ifscCode: ifscCode !== undefined ? ifscCode.toUpperCase().trim() : vendor.bankDetails?.ifscCode,
+            branch: branch !== undefined ? branch : vendor.bankDetails?.branch,
+            upiId: upiId !== undefined ? upiId.trim() : vendor.bankDetails?.upiId,
+        };
+
+        await vendor.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Artisan / Vendor updated successfully.",
+            vendor
+        });
+    } catch (error) {
+        console.error("Error updating vendor by admin:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to update vendor."
+        });
+    }
+};
+
+// Admin: Add a payout / payment to a vendor
+export const addVendorPayout = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { amount, paymentDate, paymentMode, referenceNumber, status, notes } = req.body;
+
+        if (!amount || Number(amount) <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid payment amount is required."
+            });
+        }
+
+        const vendor = await Vendor.findById(id);
+        if (!vendor) {
+            return res.status(404).json({ success: false, message: "Vendor not found." });
+        }
+
+        if (!vendor.payouts) {
+            vendor.payouts = [];
+        }
+
+        const newPayout = {
+            payoutId: 'PO-' + Date.now().toString(36).toUpperCase(),
+            amount: Number(amount),
+            paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+            paymentMode: paymentMode || 'bank_transfer',
+            referenceNumber: referenceNumber || '',
+            status: status || 'completed',
+            notes: notes || '',
+            paidBy: req.user?.displayName || req.user?.name || 'Administrator',
+            createdAt: new Date()
+        };
+
+        vendor.payouts.unshift(newPayout);
+        await vendor.save();
+
+        res.status(201).json({
+            success: true,
+            message: `Payout of ₹${amount} recorded successfully.`,
+            payout: newPayout,
+            payouts: vendor.payouts
+        });
+    } catch (error) {
+        console.error("Error adding vendor payout:", error);
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to record payout."
+        });
+    }
+};
+
+// Admin: Get all payouts of a vendor
+export const getVendorPayouts = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const vendor = await Vendor.findById(id).select('vendorName email payouts bankDetails');
+        if (!vendor) {
+            return res.status(404).json({ success: false, message: "Vendor not found." });
+        }
+
+        const payouts = vendor.payouts || [];
+        const totalPaid = payouts
+            .filter(p => p.status === 'completed')
+            .reduce((sum, p) => sum + (p.amount || 0), 0);
+
+        res.status(200).json({
+            success: true,
+            vendorName: vendor.vendorName,
+            bankDetails: vendor.bankDetails,
+            totalPaid,
+            count: payouts.length,
+            payouts
+        });
+    } catch (error) {
+        console.error("Error getting vendor payouts:", error);
+        res.status(500).json({ success: false, message: "Failed to fetch payouts." });
+    }
+};
+
+// Admin: Delete a payout record
+export const deleteVendorPayout = async (req, res) => {
+    try {
+        const { id, payoutId } = req.params;
+        const vendor = await Vendor.findById(id);
+        if (!vendor) {
+            return res.status(404).json({ success: false, message: "Vendor not found." });
+        }
+
+        vendor.payouts = (vendor.payouts || []).filter(p => p.payoutId !== payoutId && p._id?.toString() !== payoutId);
+        await vendor.save();
+
+        res.status(200).json({
+            success: true,
+            message: "Payout record deleted successfully.",
+            payouts: vendor.payouts
+        });
+    } catch (error) {
+        console.error("Error deleting vendor payout:", error);
+        res.status(500).json({ success: false, message: "Failed to delete payout record." });
+    }
+};

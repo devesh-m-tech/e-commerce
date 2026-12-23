@@ -674,7 +674,7 @@ const SdsHomePage = () => {
                   >
                     <div className="sds-category-img-ring">
                       <img
-                        src={(Array.isArray(cat.cImage) ? cat.cImage[0] : cat.cImage) || 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=600&q=80'}
+                        src={transformImageUrl(Array.isArray(cat.cImage) ? cat.cImage[0] : cat.cImage) || 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=600&q=80'}
                         alt={cat.cName}
                         loading="lazy"
                         width={125}

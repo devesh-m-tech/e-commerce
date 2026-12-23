@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Routes, Route, useNavigate, useLocation, Navigate } from "react-router-dom";
 import { SnackbarProvider } from "notistack";
+import SnackbarCloseButton from "./components/common/SnackbarCloseButton";
 import SdsNavbar from "./components/Navbar/SdsNavbar";
 import AnnouncementBar from "./components/common/AnnouncementBar";
 import SdsHomePage from "./components/Landingpage/SdsHomePage";
@@ -147,10 +148,11 @@ const App = () => {
 
   return (
     <SnackbarProvider
-      maxSnack={1}
+      maxSnack={2}
       preventDuplicate
-      autoHideDuration={3000}
+      autoHideDuration={3500}
       anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+      action={(snackbarKey) => <SnackbarCloseButton snackbarKey={snackbarKey} />}
     >
       <div className="app">
         {!shouldHideNavbar() && (

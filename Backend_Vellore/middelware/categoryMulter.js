@@ -6,12 +6,16 @@ import fs from "fs";
 import cloudinary from '../config/cloudinary.js';
 import { deleteFile, getFullPath } from "../utils/fileUtils.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const categoryUploadDir = path.resolve(__dirname, "..", "uploads", "category");
+
 const storage = multer.diskStorage({
   destination(req, file, cb) {
-    // Use absolute path to ensure correct directory
-    const uploadPath = path.join(process.cwd(), "uploads", "category");
-    fs.mkdirSync(uploadPath, { recursive: true });
-    cb(null, uploadPath);
+    if (!fs.existsSync(categoryUploadDir)) {
+      fs.mkdirSync(categoryUploadDir, { recursive: true });
+    }
+    cb(null, categoryUploadDir);
   },
   filename(req, file, cb) {
     const id = uuid();

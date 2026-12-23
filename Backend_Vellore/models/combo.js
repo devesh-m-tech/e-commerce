@@ -51,12 +51,14 @@ const comboSchema = new mongoose.Schema({
             },
             size: {
                 type: String,
-                required: true
+                required: false,
+                default: "Standard"
             },
             type: {
                 type: String,
-                required: true,
-                enum: ['size', 'color', 'weight']
+                required: false,
+                enum: ['size', 'color', 'weight'],
+                default: "color"
             },
             price: {
                 type: Number,

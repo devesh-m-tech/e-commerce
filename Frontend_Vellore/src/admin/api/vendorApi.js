@@ -47,71 +47,58 @@ export const vendorApi = {
     }
   },
 
-  // Create new vendor
+  // Create new vendor (Admin direct)
   createVendor: async (vendorData) => {
     try {
       checkAdminAccess();
-      const formData = new FormData();
-
-      // Add basic vendor data
-      Object.keys(vendorData).forEach(key => {
-        if (key !== 'image' && key !== 'confirmPassword') {
-          formData.append(key, vendorData[key]);
-        }
-      });
-
-      // Handle image upload
-      if (vendorData.image) {
-        if (typeof vendorData.image === 'string' && vendorData.image.startsWith('data:image')) {
-          const file = dataURLtoFile(vendorData.image, `vendor-${Date.now()}.jpg`);
-          formData.append('image', file);
-        } else if (vendorData.image instanceof File) {
-          formData.append('image', vendorData.image);
-        }
-      }
-
-      const response = await axiosInstance.post('/vendor/register/complete', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
+      const response = await axiosInstance.post('/vendor/admin/new', vendorData);
       return response.data;
     } catch (error) {
       throw error.response?.data || { message: 'Failed to create vendor' };
     }
   },
 
-  // Update vendor
+  // Update vendor (Admin direct)
   updateVendor: async (id, vendorData) => {
     try {
       checkAdminAccess();
-      const formData = new FormData();
-
-      // Add basic vendor data
-      Object.keys(vendorData).forEach(key => {
-        if (key !== 'image' && key !== 'confirmPassword') {
-          formData.append(key, vendorData[key]);
-        }
-      });
-
-      // Handle image upload
-      if (vendorData.image) {
-        if (typeof vendorData.image === 'string' && vendorData.image.startsWith('data:image')) {
-          const file = dataURLtoFile(vendorData.image, `vendor-${Date.now()}.jpg`);
-          formData.append('image', file);
-        } else if (vendorData.image instanceof File) {
-          formData.append('image', vendorData.image);
-        }
-      }
-
-      const response = await axiosInstance.patch(`/vendor/${id}/status`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
+      const response = await axiosInstance.put(`/vendor/admin/${id}`, vendorData);
       return response.data;
     } catch (error) {
       throw error.response?.data || { message: 'Failed to update vendor' };
+    }
+  },
+
+  // Record a payout/payment to vendor
+  addVendorPayout: async (id, payoutData) => {
+    try {
+      checkAdminAccess();
+      const response = await axiosInstance.post(`/vendor/admin/${id}/payout`, payoutData);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to record payout' };
+    }
+  },
+
+  // Get vendor payout history
+  getVendorPayouts: async (id) => {
+    try {
+      checkAdminAccess();
+      const response = await axiosInstance.get(`/vendor/admin/${id}/payouts`);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to fetch payouts' };
+    }
+  },
+
+  // Delete vendor payout record
+  deleteVendorPayout: async (id, payoutId) => {
+    try {
+      checkAdminAccess();
+      const response = await axiosInstance.delete(`/vendor/admin/${id}/payout/${payoutId}`);
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to delete payout' };
     }
   },
 

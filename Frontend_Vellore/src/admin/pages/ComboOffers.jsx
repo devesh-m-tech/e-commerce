@@ -31,6 +31,7 @@ import {
   CircularProgress,
   Tooltip,
   TablePagination,
+  Checkbox,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -85,6 +86,53 @@ const safeSetLocalStorage = (key, value) => {
     console.error(`Error saving to localStorage: ${error.message}`);
     return false;
   }
+};
+
+export const getVariantLabel = (variant) => {
+  if (!variant) return 'Standard';
+  const attrs = variant.attributes || {};
+  const parts = [];
+  if (attrs.size) parts.push(`Size: ${attrs.size}`);
+  if (attrs.color) parts.push(`Color: ${attrs.color}`);
+  if (attrs.weight) parts.push(`Weight: ${attrs.weight}`);
+  if (attrs.shoe) parts.push(`Shoe: ${attrs.shoe}`);
+  if (attrs.belt) parts.push(`Belt: ${attrs.belt}`);
+  if (parts.length > 0) return parts.join(', ');
+
+  if (variant.size && variant.size !== 'undefined') return variant.size;
+  if (variant.color) return `Color: ${variant.color}`;
+  if (variant.weight) return `Weight: ${variant.weight}`;
+  if (variant.value) return variant.value;
+  return 'Standard';
+};
+
+export const getVariantShortLabel = (variant) => {
+  if (!variant) return 'Standard';
+  const attrs = variant.attributes || {};
+  if (attrs.size) return attrs.size;
+  if (attrs.color) return attrs.color;
+  if (attrs.weight) return attrs.weight;
+  if (attrs.shoe) return attrs.shoe;
+  if (attrs.belt) return attrs.belt;
+  if (variant.size && variant.size !== 'undefined') return variant.size;
+  if (variant.color) return variant.color;
+  if (variant.weight) return variant.weight;
+  if (variant.value) return variant.value;
+  return 'Standard';
+};
+
+export const getVariantType = (variant) => {
+  if (!variant) return 'color';
+  if (variant.type && ['size', 'color', 'weight'].includes(variant.type)) {
+    return variant.type;
+  }
+  const attrs = variant.attributes || {};
+  if (attrs.size || attrs.shoe || attrs.belt) return 'size';
+  if (attrs.weight) return 'weight';
+  if (attrs.color) return 'color';
+  if (variant.size && variant.size !== 'Standard' && variant.size !== 'undefined') return 'size';
+  if (variant.weight) return 'weight';
+  return 'color';
 };
 
 const ComboOffers = () => {
@@ -244,7 +292,7 @@ const ComboOffers = () => {
             const variantOptions = product.variants.map(variant => ({
               ...product,
               selectedVariant: variant,
-              optionLabel: `${product.pName} - ${variant.size} (₹${variant.price || 0})`
+              optionLabel: `${product.pName} - ${getVariantLabel(variant)} (₹${variant.price || basePrice})`
             }));
             return variantOptions;
           }
@@ -287,31 +335,37 @@ const ComboOffers = () => {
       });
       setPreviewImage(combo.ccImage || '');
 
-      // Set selected products with their variants from the combo
-      const productsWithVariants = combo.ccProducts.map(product => ({
-        _id: product._id,
-        pName: product.pName,
-        pPrice: product.pPrice,
-        pImage: product.pImage,
-        variants: product.variant ? [product.variant] : [], // Only include the variant that's in the combo
-        quantity: product.quantity || 1 // Add quantity
-      }));
+      // Group products from combo while preserving all their available variants from products state
+      const productMap = new Map();
+      const variantsFromCombo = {};
+      const quantitiesFromCombo = {};
 
-      setSelectedProducts(productsWithVariants);
-
-      // Set selected variants from the combo
-      const variantsFromCombo = combo.ccProducts.reduce((acc, product) => {
-        if (product.variant) {
-          acc[product._id] = [product.variant];
+      (combo.ccProducts || []).forEach(item => {
+        const pId = item._id || item.product;
+        const fullProduct = products.find(p => p._id === pId) || item;
+        
+        if (!productMap.has(pId)) {
+          productMap.set(pId, {
+            _id: pId,
+            pName: item.pName || fullProduct.pName,
+            pPrice: item.pPrice || fullProduct.pPrice,
+            pImage: item.pImage || fullProduct.pImage,
+            variants: fullProduct.variants && fullProduct.variants.length > 0 ? fullProduct.variants : (item.variant ? [item.variant] : []),
+            quantity: item.quantity || 1
+          });
         }
-        return acc;
-      }, {});
 
+        if (item.variant) {
+          if (!variantsFromCombo[pId]) variantsFromCombo[pId] = [];
+          variantsFromCombo[pId].push(item.variant);
+          quantitiesFromCombo[`${pId}_${item.variant._id}`] = item.quantity || 1;
+        }
+        quantitiesFromCombo[pId] = item.quantity || 1;
+      });
+
+      setSelectedProducts(Array.from(productMap.values()));
       setSelectedVariants(variantsFromCombo);
-      setSelectedQuantities(combo.ccProducts.reduce((acc, product) => {
-        acc[product._id] = product.quantity || 1;
-        return acc;
-      }, {}));
+      setSelectedQuantities(quantitiesFromCombo);
     } else {
       setEditCombo(null);
       setFormData({
@@ -352,7 +406,7 @@ const ComboOffers = () => {
   const handleProductSelect = (event, newValue) => {
     if (newValue) {
       if (!selectedProducts.find(p => p._id === newValue._id)) {
-        // Store the product with its selected variant and default quantity
+        // Store the product with default quantity
         const productData = {
           _id: newValue._id,
           pName: newValue.pName,
@@ -360,14 +414,22 @@ const ComboOffers = () => {
           pImage: newValue.pImage,
           variants: newValue.variants || [],
           selectedVariant: newValue.selectedVariant,
-          quantity: selectedQuantities[newValue._id] || 1 // Use existing quantity or default to 1
+          quantity: selectedQuantities[newValue._id] || 1
         };
 
         setSelectedProducts([...selectedProducts, productData]);
-        setSelectedVariants(prev => ({
-          ...prev,
-          [newValue._id]: newValue.selectedVariant ? [newValue.selectedVariant] : []
-        }));
+        // If specific variant was clicked in dropdown or default to first variant
+        if (newValue.selectedVariant) {
+          setSelectedVariants(prev => ({
+            ...prev,
+            [newValue._id]: [newValue.selectedVariant]
+          }));
+        } else if (newValue.variants && newValue.variants.length > 0) {
+          setSelectedVariants(prev => ({
+            ...prev,
+            [newValue._id]: [newValue.variants[0]]
+          }));
+        }
         setSelectedQuantities(prev => ({
           ...prev,
           [newValue._id]: productData.quantity
@@ -376,22 +438,45 @@ const ComboOffers = () => {
     }
   };
 
-  const handleVariantSelect = (productId, variant) => {
+  const isVariantSelected = (productId, variantId) => {
+    return (selectedVariants[productId] || []).some(v => v._id === variantId);
+  };
+
+  const handleToggleVariant = (productId, variant) => {
+    setSelectedVariants(prev => {
+      const current = prev[productId] || [];
+      const exists = current.some(v => v._id === variant._id);
+      if (exists) {
+        return {
+          ...prev,
+          [productId]: current.filter(v => v._id !== variant._id)
+        };
+      } else {
+        return {
+          ...prev,
+          [productId]: [...current, variant]
+        };
+      }
+    });
+  };
+
+  const handleSelectAllVariants = (product) => {
+    if (!product.variants) return;
     setSelectedVariants(prev => ({
       ...prev,
-      [productId]: [variant] // Only store one variant per product
+      [product._id]: [...product.variants]
     }));
   };
 
-  const handleRemoveVariant = (productId, variantId) => {
+  const handleClearVariants = (productId) => {
     setSelectedVariants(prev => ({
       ...prev,
-      [productId]: prev[productId].filter(v => v._id !== variantId)
+      [productId]: []
     }));
   };
 
   const handleRemoveProduct = (productId) => {
-    setSelectedProducts(selectedProducts.filter(p => p._id !== productId));
+    setSelectedProducts(prev => prev.filter(p => p._id !== productId));
     setSelectedVariants(prev => {
       const newVariants = { ...prev };
       delete newVariants[productId];
@@ -399,7 +484,11 @@ const ComboOffers = () => {
     });
     setSelectedQuantities(prev => {
       const newQuantities = { ...prev };
-      delete newQuantities[productId];
+      Object.keys(newQuantities).forEach(k => {
+        if (k === productId || k.startsWith(`${productId}_`)) {
+          delete newQuantities[k];
+        }
+      });
       return newQuantities;
     });
   };
@@ -419,8 +508,13 @@ const ComboOffers = () => {
     } else if (isNaN(formData.discount) || parseFloat(formData.discount) < 0 || parseFloat(formData.discount) > 100) {
       newErrors.discount = 'Discount must be between 0 and 100';
     }
-    if (selectedProducts.length < 2) {
-      newErrors.products = 'Select at least 2 products for combo';
+    const totalItems = selectedProducts.reduce((acc, p) => {
+      const vCount = (selectedVariants[p._id] || []).length;
+      return acc + (vCount > 0 ? vCount : 1);
+    }, 0);
+
+    if (selectedProducts.length < 2 && totalItems < 2) {
+      newErrors.products = 'Select at least 2 products or variants for combo';
     }
 
     const productsWithoutVariants = selectedProducts.filter(product => {
@@ -429,7 +523,7 @@ const ComboOffers = () => {
     });
 
     if (productsWithoutVariants.length > 0) {
-      newErrors.variants = 'Please select at least one variant for each product';
+      newErrors.variants = 'Please check at least one variant for each product with variants';
     }
 
     // Validate quantities
@@ -486,7 +580,33 @@ const ComboOffers = () => {
     try {
       setLoading(true);
 
-      // Prepare the combo data with proper null checks
+      // Prepare the combo data with proper variant resolution
+      const preparedProducts = [];
+      selectedProducts.forEach(p => {
+        if (!p || !p._id) return;
+        const variantsForP = selectedVariants[p._id] || [];
+        if (variantsForP.length > 0) {
+          variantsForP.forEach(v => {
+            preparedProducts.push({
+              product: p._id,
+              variant: {
+                _id: v._id,
+                type: getVariantType(v),
+                size: getVariantLabel(v),
+                price: Number(v.price || p.pPrice || 0)
+              },
+              quantity: selectedQuantities[`${p._id}_${v._id}`] || selectedQuantities[p._id] || 1
+            });
+          });
+        } else {
+          preparedProducts.push({
+            product: p._id,
+            variant: null,
+            quantity: selectedQuantities[p._id] || 1
+          });
+        }
+      });
+
       const comboData = {
         name: formData.name || '',
         description: formData.description || '',
@@ -494,20 +614,7 @@ const ComboOffers = () => {
         offer: parseFloat(formData.discount || 0),
         quantity: 1,
         status: formData.status || 'active',
-        products: selectedProducts.map(p => {
-          if (!p || !p._id) return null;
-
-          return {
-            product: p._id,
-            variant: selectedVariants[p._id]?.[0] ? {
-              _id: selectedVariants[p._id][0]._id,
-              type: selectedVariants[p._id][0].type,
-              size: selectedVariants[p._id][0].size,
-              price: selectedVariants[p._id][0].price || 0
-            } : null,
-            quantity: selectedQuantities[p._id] || 1 // Include quantity
-          };
-        }).filter(Boolean), // Remove any null entries
+        products: preparedProducts,
         images: previewImage ? [previewImage] : []
       };
 
@@ -604,7 +711,7 @@ const ComboOffers = () => {
         (combo.ccDescription?.toLowerCase() || '').includes(searchLower) ||
         (combo.ccProducts?.some(product =>
           (product.pName?.toLowerCase() || '').includes(searchLower) ||
-          (product.variant?.size?.toLowerCase() || '').includes(searchLower)
+          (getVariantLabel(product.variant).toLowerCase()).includes(searchLower)
         ));
 
       const status = (combo.ccStatus || 'active').toLowerCase();
@@ -631,7 +738,7 @@ const ComboOffers = () => {
       'Description': combo.ccDescription,
       'Price': combo.ccPrice,
       'Offer': combo.ccOffer + '%',
-      'Products': combo.ccProducts?.map(p => `${p.pName} (Qty: ${p.quantity || 1})`).join(', '),
+      'Products': combo.ccProducts?.map(p => `${p.pName} ${p.variant ? `(${getVariantLabel(p.variant)})` : ''} (Qty: ${p.quantity || 1})`).join(', '),
       'Status': combo.ccStatus,
       'Created At': new Date(combo.createdAt).toLocaleDateString()
     }));
@@ -648,6 +755,8 @@ const ComboOffers = () => {
   };
 
   const renderProductCard = (product) => {
+    const checkedVariantsCount = (selectedVariants[product._id] || []).length;
+
     return (
       <Paper
         key={product._id}
@@ -657,8 +766,10 @@ const ComboOffers = () => {
           mt: 2,
           display: 'flex',
           flexDirection: 'column',
-          gap: 2,
-          border: errors.variants ? '1px solid #f44336' : 'none'
+          gap: 1.5,
+          border: errors.variants && product.variants?.length > 0 && checkedVariantsCount === 0 ? '1px solid #f44336' : '1px solid #EDE2D2',
+          borderRadius: 2,
+          bgcolor: '#FFF'
         }}
       >
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -666,55 +777,122 @@ const ComboOffers = () => {
             <img
               src={formatImageUrl(product.pImage)}
               alt={product.pName}
-              style={{ width: 50, height: 50, objectFit: 'cover', borderRadius: '4px' }}
+              style={{ width: 52, height: 52, objectFit: 'cover', borderRadius: '6px', border: '1px solid #E0D4C5' }}
               onError={handleImageError}
             />
             <Box>
-              <Typography variant="subtitle1">{product.pName}</Typography>
-              {/* <Typography variant="body2" color="textSecondary">
-                ₹{product.pPrice}
-              </Typography> */}
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, color: '#2C1810' }}>
+                {product.pName}
+              </Typography>
+              <Typography variant="body2" sx={{ color: '#800000', fontWeight: 600 }}>
+                Base Price: ₹{product.pPrice || 0}
+              </Typography>
             </Box>
           </Box>
           <IconButton
             onClick={() => handleRemoveProduct(product._id)}
             color="error"
             size="small"
+            title="Remove Product"
           >
             <DeleteIcon />
           </IconButton>
         </Box>
 
         {product.variants && product.variants.length > 0 && (
-          <Box>
-            <Typography variant="subtitle2" gutterBottom>
-              Select Variant:
-            </Typography>
+          <Box sx={{ mt: 0.5 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1, flexWrap: 'wrap', gap: 1 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#4A3728' }}>
+                  Select Variant(s) (Multi-Check enabled):
+                </Typography>
+                <Chip
+                  label={`${checkedVariantsCount} checked`}
+                  size="small"
+                  sx={{
+                    height: 20,
+                    fontSize: '0.68rem',
+                    bgcolor: checkedVariantsCount > 0 ? '#800000' : '#E0D4C5',
+                    color: checkedVariantsCount > 0 ? '#FFF' : '#333'
+                  }}
+                />
+              </Box>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  sx={{
+                    fontSize: '0.72rem',
+                    py: 0.2,
+                    px: 1,
+                    minWidth: 'auto',
+                    borderColor: '#800000',
+                    color: '#800000',
+                    '&:hover': { bgcolor: '#FDF7F2', borderColor: '#800000' }
+                  }}
+                  onClick={() => handleSelectAllVariants(product)}
+                >
+                  Check All ({product.variants.length})
+                </Button>
+                <Button
+                  size="small"
+                  variant="text"
+                  sx={{ fontSize: '0.72rem', py: 0.2, px: 1, minWidth: 'auto', color: '#777' }}
+                  onClick={() => handleClearVariants(product._id)}
+                >
+                  Clear
+                </Button>
+              </Box>
+            </Box>
             <Box sx={{
               display: 'flex',
               gap: 1,
               flexWrap: 'wrap',
-              p: 1,
-              bgcolor: 'background.default',
-              borderRadius: 1
+              p: 1.5,
+              bgcolor: '#FAF7F2',
+              borderRadius: 1.5,
+              border: '1px solid #EAE0D5'
             }}>
-              {product.variants.map(variant => (
-                <Chip
-                  key={variant._id}
-                  label={`${variant.size} - ₹${variant.price}`}
-                  onClick={() => handleVariantSelect(product._id, variant)}
-                  onDelete={selectedVariants[product._id]?.[0]?._id === variant._id
-                    ? () => handleRemoveVariant(product._id, variant._id)
-                    : undefined}
-                  color={selectedVariants[product._id]?.[0]?._id === variant._id
-                    ? 'primary'
-                    : 'default'}
-                  variant={selectedVariants[product._id]?.[0]?._id === variant._id
-                    ? 'filled'
-                    : 'outlined'}
-                  sx={{ cursor: 'pointer' }}
-                />
-              ))}
+              {product.variants.map(variant => {
+                const isSelected = isVariantSelected(product._id, variant._id);
+                const labelText = getVariantLabel(variant);
+                return (
+                  <Chip
+                    key={variant._id}
+                    icon={
+                      <Checkbox
+                        size="small"
+                        checked={isSelected}
+                        sx={{
+                          p: 0,
+                          ml: 0.5,
+                          color: isSelected ? '#FFF' : '#800000',
+                          '&.Mui-checked': { color: '#FFF' }
+                        }}
+                      />
+                    }
+                    label={`${labelText} - ₹${variant.price || product.pPrice || 0}`}
+                    onClick={() => handleToggleVariant(product._id, variant)}
+                    color={isSelected ? 'primary' : 'default'}
+                    variant={isSelected ? 'filled' : 'outlined'}
+                    sx={{
+                      cursor: 'pointer',
+                      py: 2.2,
+                      px: 0.8,
+                      borderRadius: '8px',
+                      fontWeight: isSelected ? 600 : 500,
+                      bgcolor: isSelected ? '#800000 !important' : '#FFFFFF',
+                      borderColor: isSelected ? '#800000' : '#D5C7B7',
+                      color: isSelected ? '#FFFFFF !important' : '#2C1810',
+                      boxShadow: isSelected ? '0 2px 6px rgba(128,0,0,0.22)' : 'none',
+                      transition: 'all 0.15s ease-in-out',
+                      '&:hover': {
+                        bgcolor: isSelected ? '#680000 !important' : '#F2E8DC',
+                      }
+                    }}
+                  />
+                );
+              })}
             </Box>
             {errors.variants && (!selectedVariants[product._id] || selectedVariants[product._id].length === 0) && (
               <Typography
@@ -722,11 +900,11 @@ const ComboOffers = () => {
                 variant="caption"
                 sx={{
                   display: 'block',
-                  mt: 1,
+                  mt: 0.8,
                   fontWeight: 'bold'
                 }}
               >
-                Please select a variant for this product
+                Please check at least one variant for this product
               </Typography>
             )}
           </Box>
@@ -740,8 +918,7 @@ const ComboOffers = () => {
           value={selectedQuantities[product._id] || 1}
           onChange={(e) => {
             const value = parseInt(e.target.value) || 1;
-            const validValue = Math.max(1, value); // Ensure minimum value is 1
-            console.log(`Setting quantity for product ${product._id}: ${validValue}`);
+            const validValue = Math.max(1, value);
             setSelectedQuantities(prev => ({
               ...prev,
               [product._id]: validValue
@@ -751,7 +928,7 @@ const ComboOffers = () => {
             startAdornment: <InputAdornment position="start">Qty</InputAdornment>,
           }}
           size="small"
-          sx={{ mt: 1 }}
+          sx={{ mt: 0.5 }}
           error={!!errors.quantities}
           helperText={errors.quantities}
         />
@@ -955,7 +1132,7 @@ const ComboOffers = () => {
                                   <>
                                     <Typography variant="caption" color="text.secondary">•</Typography>
                                     <Typography variant="caption" color="text.secondary">
-                                      {product.variant.size}
+                                      {getVariantLabel(product.variant)}
                                     </Typography>
                                     <Typography variant="caption" color="text.secondary">•</Typography>
                                     <Typography variant="caption" color="primary.main" className="font-number" sx={{ fontWeight: 600 }}>
@@ -1129,52 +1306,110 @@ const ComboOffers = () => {
 
               <Grid item xs={12}>
                 <Autocomplete
-                  options={productOptions}
-                  getOptionLabel={(option) => option.optionLabel || `${option.pName} - Base Price (₹0)`}
-                  onChange={handleProductSelect}
-                  value={null}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Search and select products with variants"
-                      variant="outlined"
-                      error={!!errors.products || !!errors.variants}
-                      helperText={errors.products || errors.variants}
-                    />
-                  )}
-                  renderOption={(props, option) => (
-                    <Box component="li" {...props}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  multiple
+                  disableCloseOnSelect
+                  options={products}
+                  getOptionLabel={(option) => option.pName || ''}
+                  isOptionEqualToValue={(option, value) => option._id === value._id}
+                  value={selectedProducts}
+                  onChange={(event, newValues) => {
+                    setSelectedProducts(newValues);
+                    // Initialize variants & quantities for newly checked products
+                    newValues.forEach(product => {
+                      if (product.variants && product.variants.length > 0) {
+                        if (!selectedVariants[product._id] || selectedVariants[product._id].length === 0) {
+                          setSelectedVariants(prev => ({
+                            ...prev,
+                            [product._id]: [product.variants[0]]
+                          }));
+                        }
+                      }
+                      if (!selectedQuantities[product._id]) {
+                        setSelectedQuantities(prev => ({
+                          ...prev,
+                          [product._id]: 1
+                        }));
+                      }
+                    });
+                  }}
+                  renderOption={(props, option, { selected }) => (
+                    <Box component="li" {...props} key={option._id}>
+                      <Checkbox
+                        checked={selected}
+                        sx={{
+                          mr: 1,
+                          color: '#800000',
+                          '&.Mui-checked': { color: '#800000' }
+                        }}
+                      />
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flex: 1 }}>
                         <img
                           src={formatImageUrl(option.pImage)}
                           alt={option.pName}
-                          style={{ width: 50, height: 50, objectFit: 'cover', borderRadius: '4px' }}
+                          style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: '4px', border: '1px solid #E0D4C5' }}
                           onError={handleImageError}
                         />
-                        <Box>
-                          <Typography variant="subtitle2">{option.pName}</Typography>
-                          {option.selectedVariant ? (
-                            <Typography variant="body2" color="text.secondary">
-                              {option.selectedVariant.size} - ₹{option.selectedVariant.price || 0}
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#2C1810' }}>
+                            {option.pName}
+                          </Typography>
+                          <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 0.2 }}>
+                            <Typography variant="caption" sx={{ color: '#800000', fontWeight: 600 }}>
+                              ₹{option.pPrice || 0}
                             </Typography>
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">
-                              Base Price - ₹{option.pPrice || 0}
-                            </Typography>
-                          )}
+                            {option.variants && option.variants.length > 0 && (
+                              <Chip
+                                label={`${option.variants.length} variant(s)`}
+                                size="small"
+                                sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#F5EBE1', color: '#800000' }}
+                              />
+                            )}
+                          </Box>
                         </Box>
                       </Box>
                     </Box>
                   )}
-                  groupBy={(option) => option.pName}
+                  renderTags={() => null}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Search & Multi-Check Products for Combo *"
+                      placeholder={selectedProducts.length === 0 ? "Click to search and check multiple products..." : `${selectedProducts.length} product(s) checked`}
+                      variant="outlined"
+                      error={!!errors.products}
+                      helperText={errors.products || "Click and check 2 or more products from the dropdown"}
+                    />
+                  )}
                   filterOptions={(options, { inputValue }) => {
-                    const searchTerm = inputValue.toLowerCase();
+                    const searchTerm = inputValue.toLowerCase().trim();
+                    if (!searchTerm) return options;
                     return options.filter(option =>
-                      option.pName.toLowerCase().includes(searchTerm) ||
-                      (option.selectedVariant?.size || '').toLowerCase().includes(searchTerm)
+                      (option.pName || '').toLowerCase().includes(searchTerm) ||
+                      (option.variants || []).some(v => getVariantLabel(v).toLowerCase().includes(searchTerm))
                     );
                   }}
                 />
+
+                {selectedProducts.length > 0 && (
+                  <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#800000' }}>
+                      Selected Products ({selectedProducts.length})
+                    </Typography>
+                    <Button
+                      size="small"
+                      color="error"
+                      onClick={() => {
+                        setSelectedProducts([]);
+                        setSelectedVariants({});
+                        setSelectedQuantities({});
+                      }}
+                      sx={{ fontSize: '0.75rem' }}
+                    >
+                      Clear All Products
+                    </Button>
+                  </Box>
+                )}
+
                 {selectedProducts.map(product => renderProductCard(product))}
               </Grid>
 

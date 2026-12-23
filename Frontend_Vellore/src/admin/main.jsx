@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { SnackbarProvider } from 'notistack'
+import SnackbarCloseButton from '../components/common/SnackbarCloseButton'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -14,6 +15,7 @@ createRoot(document.getElementById('root')).render(
         horizontal: 'right',
       }}
       preventDuplicate
+      action={(snackbarKey) => <SnackbarCloseButton snackbarKey={snackbarKey} />}
     >
       <App />
     </SnackbarProvider>

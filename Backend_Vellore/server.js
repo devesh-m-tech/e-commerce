@@ -93,6 +93,30 @@ app.get('/placeholder.jpg', (req, res) => {
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/uploads/uploads', express.static(path.join(__dirname, 'uploads')));
 
+// Fallback for missing uploads: fetch from live CDN/server if file not found locally
+app.use('/uploads', async (req, res, next) => {
+  try {
+    const liveUrl = `https://api.shrideepalayasilks.com/uploads${req.path}`;
+    const liveRes = await fetch(liveUrl);
+    if (liveRes.ok) {
+      const contentType = liveRes.headers.get('content-type') || 'image/jpeg';
+      res.setHeader('Content-Type', contentType);
+      const arrayBuffer = await liveRes.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const localFilePath = path.join(__dirname, 'uploads', req.path);
+      const localDir = path.dirname(localFilePath);
+      if (!fs.existsSync(localDir)) {
+        fs.mkdirSync(localDir, { recursive: true });
+      }
+      fs.writeFile(localFilePath, buffer, () => {});
+      return res.send(buffer);
+    }
+  } catch (err) {
+    // Ignore fetch error and fall through to next
+  }
+  next();
+});
+
 // API Routes
 app.use("/api", userRoutes);
 app.use("/api/admin", adminRoutes);

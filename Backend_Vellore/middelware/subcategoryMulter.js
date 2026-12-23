@@ -7,15 +7,16 @@ import { deleteFile, getFullPath } from "../utils/fileUtils.js";
 import cloudinary from '../config/cloudinary.js';
 
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const subcategoryUploadDir = path.resolve(__dirname, "..", "uploads", "subcategory");
+
 const storage = multer.diskStorage({
   destination(req, file, cb) {
-    // Use absolute path for subcategory uploads
-    const uploadPath = path.join(process.cwd(), "uploads", "subcategory");
-    // Create directory if it doesn't exist
-    if (!fs.existsSync(uploadPath)) {
-      fs.mkdirSync(uploadPath, { recursive: true });
+    if (!fs.existsSync(subcategoryUploadDir)) {
+      fs.mkdirSync(subcategoryUploadDir, { recursive: true });
     }
-    cb(null, uploadPath);
+    cb(null, subcategoryUploadDir);
   },
   filename(req, file, cb) {
     const id = uuid();

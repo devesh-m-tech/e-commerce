@@ -169,6 +169,9 @@ export const createDirectOrder = async (req, res) => {
       user: req.user._id,
       items: [{
         product: productId,
+        pName: product.pName,
+        pImage: product.pImage,
+        pBrand: product.pBrand,
         quantity,
         price: variantPrice,
         variantId,
@@ -391,6 +394,9 @@ export const createCartOrder = async (req, res) => {
 
       orderItems.push({
         product: product._id,
+        pName: product.pName,
+        pImage: product.pImage,
+        pBrand: product.pBrand,
         quantity: item.quantity,
         price: itemPrice,
         variantId: targetVariantId || item.variantId,
@@ -406,9 +412,36 @@ export const createCartOrder = async (req, res) => {
     let shippingCharges = 0;
     try {
       const stateName = (shippingAddress.state || "").toLowerCase().trim().replace(/\s+/g, "");
-      const shipfeeInfo = await shipfeeModelSchema.findOne({
-        state: { $regex: new RegExp(`^${stateName}$`, 'i') }
-      });
+      const cityName = (shippingAddress.city || shippingAddress.district || "").toLowerCase().trim().replace(/\s+/g, "");
+
+      let shipfeeInfo = null;
+      // 1. Try matching exact district/city within the state
+      if (cityName) {
+        shipfeeInfo = await shipfeeModelSchema.findOne({
+          state: { $regex: new RegExp(`^${stateName}$`, 'i') },
+          district: { $regex: new RegExp(`^${cityName}$`, 'i') }
+        });
+      }
+
+      // 2. Fall back to state-wide tariff (empty/null district or "All Districts")
+      if (!shipfeeInfo) {
+        shipfeeInfo = await shipfeeModelSchema.findOne({
+          state: { $regex: new RegExp(`^${stateName}$`, 'i') },
+          $or: [
+            { district: "" },
+            { district: null },
+            { district: { $exists: false } },
+            { district: { $regex: /^all districts$/i } }
+          ]
+        });
+      }
+
+      // 3. Fall back to any tariff for this state
+      if (!shipfeeInfo) {
+        shipfeeInfo = await shipfeeModelSchema.findOne({
+          state: { $regex: new RegExp(`^${stateName}$`, 'i') }
+        });
+      }
 
       if (shipfeeInfo) {
         const hasPaidCombos = orderItems.some(i => i.isCombo && i.freeshipping !== true);
@@ -594,28 +627,104 @@ export const getUserOrders = async (req, res) => {
   }
 };
 
+// Robust batch enrichment helper for orders
+export const enrichOrdersWithProductAndVariantDetails = async (orders) => {
+  if (!Array.isArray(orders) || orders.length === 0) return orders;
+
+  const productIds = new Set();
+  const comboIds = new Set();
+  const variantIds = new Set();
+
+  for (const order of orders) {
+    if (Array.isArray(order.items)) {
+      for (const item of order.items) {
+        if (!item) continue;
+        const prodStr = String(item.product?._id || item.product || '');
+        if (prodStr.startsWith('combo-')) {
+          comboIds.add(prodStr);
+        } else if (mongoose.Types.ObjectId.isValid(prodStr)) {
+          productIds.add(prodStr);
+        }
+        const vId = item.variantId?._id || item.variantId || item.variant?._id || item.variant;
+        if (vId && mongoose.Types.ObjectId.isValid(String(vId))) {
+          variantIds.add(String(vId));
+        }
+      }
+    }
+  }
+
+  const [products, combos, variants] = await Promise.all([
+    productIds.size > 0
+      ? productModel.find({ _id: { $in: Array.from(productIds) } }).select('pName pImage pPrice pBrand pShortDescription pOffer').lean()
+      : [],
+    comboIds.size > 0
+      ? comboModel.find({ _id: { $in: Array.from(comboIds) } }).lean()
+      : [],
+    variantIds.size > 0
+      ? ProductVariant.find({ _id: { $in: Array.from(variantIds) } }).lean()
+      : []
+  ]);
+
+  const productMap = new Map(products.map(p => [p._id.toString(), p]));
+  const comboMap = new Map(combos.map(c => [c._id.toString(), c]));
+  const variantMap = new Map(variants.map(v => [v._id.toString(), v]));
+
+  for (const order of orders) {
+    if (Array.isArray(order.items)) {
+      for (const item of order.items) {
+        if (!item) continue;
+        const prodStr = String(item.product?._id || item.product || '');
+        if (prodStr.startsWith('combo-')) {
+          const combo = comboMap.get(prodStr);
+          if (combo) {
+            item.comboName = item.comboName || combo.comboName;
+            item.pImage = item.pImage || combo.images || [];
+            item.productDetails = combo;
+          }
+        } else {
+          const prod = productMap.get(prodStr);
+          if (prod) {
+            item.pName = item.pName || prod.pName;
+            item.pImage = item.pImage || prod.pImage;
+            item.pBrand = item.pBrand || prod.pBrand;
+            if (item.pOffer === undefined && prod.pOffer !== undefined) {
+              item.pOffer = prod.pOffer;
+            }
+            item.productDetails = prod;
+          }
+        }
+
+        const vId = String(item.variantId?._id || item.variantId || item.variant?._id || item.variant || '');
+        if (vId && variantMap.has(vId)) {
+          const v = variantMap.get(vId);
+          item.variantDetails = v;
+          if (!item.variantValue && v.attributes) {
+            const parts = [v.attributes.size, v.attributes.color, v.attributes.weight, v.attributes.shoe, v.attributes.belt].filter(Boolean);
+            if (parts.length > 0) item.variantValue = parts.join(' - ');
+          }
+        }
+      }
+    }
+  }
+
+  return orders;
+};
+
 // Get order by ID
 export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
-    const order = await Order.findOne({ _id: id, user: req.user._id })
-      .populate({
-        path: "items.product",
-        model: "products",
-        populate: { path: "variants", model: "ProductVariant" }
-      })
-      .populate({ path: "items.variantId", model: "ProductVariant" })
+    const adminRoles = ["admin", "super_admin", "sales_staff", "inventory_staff", "exchange_staff"];
+    const isAdminUser = adminRoles.includes(req.user?.role) || req.user?.isAdmin || req.originalUrl?.includes('/admin');
+    const filter = isAdminUser ? { _id: id } : { _id: id, user: req.user._id };
+
+    const order = await Order.findOne(filter)
+      .populate("user", "name email phone role")
       .lean();
 
     if (!order) return res.status(404).json({ success: false, message: "Order not found" });
 
-    if (order.items && order.items.length > 0) {
-      const resolvedItems = [];
-      for (const item of order.items) {
-        resolvedItems.push(await resolveVariantDetails(item));
-      }
-      order.items = resolvedItems;
-    }
+    await enrichOrdersWithProductAndVariantDetails([order]);
 
     res.status(200).json({ success: true, order });
   } catch (error) {
@@ -627,7 +736,10 @@ export const getOrderById = async (req, res) => {
 // Cancel order
 export const cancelOrder = async (req, res) => {
   try {
-    const order = await Order.findOne({ _id: req.params.id, user: req.user._id });
+    const adminRoles = ["admin", "super_admin", "sales_staff", "inventory_staff", "exchange_staff"];
+    const isAdminUser = adminRoles.includes(req.user?.role) || req.user?.isAdmin || req.originalUrl?.includes('/admin');
+    const filter = isAdminUser ? { _id: req.params.id } : { _id: req.params.id, user: req.user._id };
+    const order = await Order.findOne(filter);
 
     if (!order) throw new Error("Order not found");
     if (!["PENDING", "ORDER PLACED"].includes(order.orderStatus)) {
@@ -674,12 +786,12 @@ export const cancelOrder = async (req, res) => {
 
     // Wallet refund for kaitCoins
     if (order.useKaitCoins && order.kaitCoinsUsed > 0) {
-      await User.findByIdAndUpdate(req.user._id, {
+      await User.findByIdAndUpdate(order.user, {
         $inc: { walletBalance: order.kaitCoinsUsed }
       });
 
       await new WalletTransaction({
-        userId: req.user._id,
+        userId: order.user,
         amount: order.kaitCoinsUsed,
         type: "credit",
         description: `Refund for cancelled order ${order._id}`,
@@ -696,15 +808,19 @@ export const cancelOrder = async (req, res) => {
   }
 };
 
-// Admin: Get all orders (optimized lean query)
+// Admin: Get all orders (optimized lean query with enriched items)
 export const getAllOrders = async (req, res) => {
   try {
     const orders = await Order.find()
       .populate("user", "name email phone role")
       .sort("-createdAt")
       .lean();
+
+    await enrichOrdersWithProductAndVariantDetails(orders);
+
     res.status(200).json({ success: true, orders });
   } catch (error) {
+    console.error("System: Error in getAllOrders:", error);
     res.status(500).json({ success: false, message: "Error fetching orders" });
   }
 };

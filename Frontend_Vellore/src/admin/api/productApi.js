@@ -299,6 +299,23 @@ export const productApi = {
     } catch (error) {
       throw error.response?.data || error.message;
     }
+  },
+
+  // Get next sequential product code (PID-xxx)
+  getNextProductCode: async () => {
+    try {
+      checkAdminAccess();
+      const response = await axiosInstance.get('/admin/product/next-code');
+      return response.data?.nextCode || '';
+    } catch (error) {
+      try {
+        const fallback = await axiosInstance.get('/product/next-code');
+        return fallback.data?.nextCode || '';
+      } catch (e) {
+        console.warn('Error fetching next product code:', e);
+        return '';
+      }
+    }
   }
 };
 

@@ -1574,7 +1574,7 @@ export const getAllUsersTransactions = async (req, res) => {
 
 
 export const getdeliveryinfo = async (req, res) => {
-  var data = await shipfeeModelSchema.find({}).exec();
+  var data = await shipfeeModelSchema.find({}).sort({ state: 1, district: 1 }).exec();
   return res.status(200).json({
     success: true,
     data
@@ -1582,22 +1582,43 @@ export const getdeliveryinfo = async (req, res) => {
 }
 
 export const updatedeliveryinfo = async (req, res) => {
-  const state = req.params.state;
-  if (state) {
-    var data = await shipfeeModelSchema.updateOne({ state }, {
-      $set: req.body
-    }).exec();
+  const idOrState = req.params.state;
+  try {
+    let result = null;
+    if (mongoose.Types.ObjectId.isValid(idOrState)) {
+      result = await shipfeeModelSchema.findByIdAndUpdate(
+        idOrState,
+        { $set: req.body },
+        { new: true }
+      ).exec();
+    } else {
+      const query = { state: idOrState };
+      if (req.body.district !== undefined) {
+        query.district = req.body.district;
+      }
+      result = await shipfeeModelSchema.findOneAndUpdate(
+        query,
+        { $set: req.body },
+        { new: true }
+      ).exec();
+    }
+
+    if (!result) {
+      result = await shipfeeModelSchema.create(req.body);
+    }
+
     return res.status(200).json({
       success: true,
-      data
+      data: result,
+      message: "Delivery info updated successfully"
     });
-  } else {
-    return res.status(400).json({
+  } catch (error) {
+    return res.status(500).json({
       success: false,
-      message: "State required"
+      message: error.message || "Failed to update delivery info"
     });
   }
-}
+};
 
 export const createDeliveryInfo = async (req, res) => {
   const requiredFields = [
@@ -1605,11 +1626,10 @@ export const createDeliveryInfo = async (req, res) => {
     { key: 'productdeliveryfee', message: 'productdeliveryfee is required' },
     { key: 'combodeliveryfee', message: 'combodeliveryfee is required' },
     { key: 'above500_deliveryfee', message: 'above500_deliveryfee is required' },
-    // { key: 'above_1kg_deliveryfee', message: 'above_1kg_deliveryfee is required' }
   ];
 
   for (const field of requiredFields) {
-    if (req.body[field.key] == undefined) {
+    if (req.body[field.key] === undefined || req.body[field.key] === null || req.body[field.key] === '') {
       return res.status(400).json({
         success: false,
         message: field.message
@@ -1618,16 +1638,58 @@ export const createDeliveryInfo = async (req, res) => {
   }
 
   try {
-    const data = await shipfeeModelSchema.create(req.body);
+    const districtVal = req.body.district ? String(req.body.district).trim() : "";
+    
+    // Check if entry for same state & district already exists
+    const existing = await shipfeeModelSchema.findOne({
+      state: { $regex: new RegExp(`^${req.body.state.trim()}$`, 'i') },
+      district: { $regex: new RegExp(`^${districtVal}$`, 'i') }
+    });
+
+    if (existing) {
+      Object.assign(existing, req.body, { district: districtVal });
+      await existing.save();
+      return res.status(200).json({
+        success: true,
+        data: existing,
+        message: 'Delivery info updated'
+      });
+    }
+
+    const data = await shipfeeModelSchema.create({
+      ...req.body,
+      district: districtVal
+    });
     return res.status(200).json({
       success: true,
-      data
+      data,
+      message: 'Delivery info created successfully'
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: 'An error occurred while creating delivery info',
       error: error.message
+    });
+  }
+};
+
+export const deleteDeliveryInfo = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (mongoose.Types.ObjectId.isValid(id)) {
+      await shipfeeModelSchema.findByIdAndDelete(id);
+    } else {
+      await shipfeeModelSchema.deleteMany({ state: id });
+    }
+    return res.status(200).json({
+      success: true,
+      message: "Delivery tariff deleted successfully"
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete delivery tariff"
     });
   }
 };
