@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useSearchParams, useNavigate } from "react-router-dom";
 import { productApi } from "../../APi/productApi";
 import { brandApi } from "../../APi/brandApi";
+import { transformImageUrl } from "../../APi/baseApi";
 import ProductCard from "../ProductPage/ProductCard";
 import ModernLoader from "../Loading/ModernLoader";
 import CategoryNav from "../Navbar/CategoryNav";
@@ -119,7 +120,7 @@ const BrandProducts = () => {
                 >
                   <div className="brand-pill-logo">
                     <img
-                      src={brand.logo || brand.image || brand.cImage}
+                      src={transformImageUrl(brand.logo || brand.image || brand.cImage)}
                       alt={brand.name}
                       onError={(e) => { e.target.src = "https://cdn-icons-png.flaticon.com/512/3061/3061730.png"; }}
                     />

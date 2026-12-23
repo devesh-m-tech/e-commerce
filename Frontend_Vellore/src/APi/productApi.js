@@ -58,7 +58,7 @@ export const productApi = {
 
   searchProducts: (query) => axiosInstance.get('/products/search', { params: { q: query, query } }).then(res => res.data),
   getSearchSuggestions: (query) => axiosInstance.get('/search/suggestions', { params: { query, q: query } }),
-  getProductsByCategory: (categoryId) => axiosInstance.get(`/product/category/${categoryId}`).then(res => res.data),
+  getProductsByCategory: (categoryId) => axiosInstance.get(`/product/category/${encodeURIComponent(categoryId)}`).then(res => res.data),
 
   // Add review methods
   addReview: async (productId, rating, review) => {

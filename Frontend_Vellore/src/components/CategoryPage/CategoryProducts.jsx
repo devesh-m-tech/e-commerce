@@ -151,18 +151,13 @@ const CategoryProducts = () => {
   useEffect(() => {
     let filtered = [...products];
 
-    // 1. Subcategory filter
+    // 1. Subcategory filter (exact match, case-insensitive)
     if (selectedSubCat && selectedSubCat !== "all" && selectedSubCat !== activeCategoryName) {
-      const selLower = selectedSubCat.toLowerCase();
+      const selLower = selectedSubCat.trim().toLowerCase();
       filtered = filtered.filter((p) => {
-        const subName = (p.pSubCategory || p.subcategory || "").toLowerCase();
-        const catName = (p.pCategory || p.category || "").toLowerCase();
-        return (
-          subName === selLower ||
-          catName === selLower ||
-          subName.includes(selLower) ||
-          catName.includes(selLower)
-        );
+        const subName = (p.pSubCategory || p.subcategory || "").trim().toLowerCase();
+        const catName = (p.pCategory || p.category || "").trim().toLowerCase();
+        return subName === selLower || catName === selLower;
       });
     }
 

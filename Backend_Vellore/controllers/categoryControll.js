@@ -259,36 +259,34 @@ import ProductVariant from "../models/ProductVariant.js";
 // Get products by category
 export const getProductsByCategory = async (req, res) => {
   try {
-    const categoryName = req.params.categoryName || req.params.category;
+    const rawCategory = (req.params.categoryName || req.params.category || "").trim();
     let query = {
       pStatus: { $regex: new RegExp("^(active|Out of Stock)$", "i") }
     };
 
-    if (categoryName === "All Combo Offers") {
+    if (rawCategory === "All Combo Offers") {
       query.$or = [
-        { pCategory: categoryName },
+        { pCategory: rawCategory },
         { pType: "combo" }
       ];
     } else {
-      let cleanName = categoryName;
-      if (categoryName.startsWith('cat_')) {
-        cleanName = categoryName.replace(/^cat_/, '').replace(/_/g, ' ');
-      }
-      const firstWord = cleanName.split(' ')[0];
-      const escName = escapeRegex(cleanName);
-      query.$or = [
-        { pCategory: categoryName },
-        { pSubCategory: categoryName },
-        { pCategory: { $regex: new RegExp(`^${escName}`, 'i') } },
-        { pSubCategory: { $regex: new RegExp(`^${escName}`, 'i') } },
-        { pCategory: { $regex: new RegExp(escName, 'i') } },
-        { pSubCategory: { $regex: new RegExp(escName, 'i') } },
-        { 
-          $and: [
-            { pType: "combo" },
-            { pSubCategory: { $regex: new RegExp(`^${firstWord}`, "i") } }
-          ]
+      let cleanName = rawCategory;
+
+      // Support lookup by category ObjectId
+      if (mongoose.Types.ObjectId.isValid(rawCategory)) {
+        const matchedCat = await categoryModel.findById(rawCategory).select("cName").lean();
+        if (matchedCat?.cName) {
+          cleanName = matchedCat.cName.trim();
         }
+      } else if (rawCategory.startsWith("cat_")) {
+        cleanName = rawCategory.replace(/^cat_/, "").replace(/_/g, " ").trim();
+      }
+
+      const escName = escapeRegex(cleanName);
+      const exactRegex = new RegExp(`^\\s*${escName}\\s*$`, "i");
+      query.$or = [
+        { pCategory: exactRegex },
+        { pSubCategory: exactRegex },
       ];
     }
 

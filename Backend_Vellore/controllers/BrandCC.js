@@ -1,20 +1,25 @@
+import mongoose from "mongoose";
 import { Brands } from "../models/Brand.js";
 import { uploadToCloudinary } from "../middleware/brandMulter.js";
 
 // Create a new brand
 export const createBrand = async (req, res) => {
   try {
-    const { name } = req.body;
-    
+    const name = req.body.name?.trim();
+    if (!name) {
+      return res.status(400).json({ message: "Brand name is required" });
+    }
+
     const existingBrand = await Brands.findOne({ name });
     if (existingBrand) {
       return res.status(400).json({ message: "Brand already exists" });
     }
 
-    let logoUrl = null;
-    if (req.file) {
-      logoUrl = await uploadToCloudinary(req.file);
+    if (!req.file) {
+      return res.status(400).json({ message: "Brand logo is required" });
     }
+
+    const logoUrl = await uploadToCloudinary(req.file);
 
     const brand = new Brands({
       name,
@@ -41,6 +46,9 @@ export const getAllBrands = async (req, res) => {
 // Get single brand by ID
 export const getBrandById = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid brand ID' });
+    }
     const brand = await Brands.findById(req.params.id);
     if (!brand) {
       return res.status(404).json({ message: 'Brand not found' });
@@ -54,6 +62,9 @@ export const getBrandById = async (req, res) => {
 // Update brand
 export const updateBrand = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid brand ID' });
+    }
     const { name } = req.body;
     console.log("Updating brand ID:", req.params.id, "with name:", name);
     
@@ -95,6 +106,9 @@ export const updateBrand = async (req, res) => {
 // Delete brand
 export const deleteBrand = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid brand ID' });
+    }
     const brand = await Brands.findById(req.params.id);
     if (!brand) {
       return res.status(404).json({ message: 'Brand not found' });

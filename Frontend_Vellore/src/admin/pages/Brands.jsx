@@ -28,6 +28,7 @@ import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import * as XLSX from 'xlsx';
 import { toast } from 'react-toastify';
 import { createBrand, getAllBrands, updateBrand, deleteBrand } from '../api/brandApi';
+import { transformImageUrl } from '../../APi/baseApi';
 import AdminPageHeader from '../components/common/AdminPageHeader';
 import AdminTableToolbar from '../components/common/AdminTableToolbar';
 import AdminTableEmptyState from '../components/common/AdminTableEmptyState';
@@ -125,7 +126,7 @@ const Brands = () => {
   const handleOpen = (brand = null) => {
     if (brand) {
       setFormData({ name: brand.name, logo: null });
-      setPreviewUrl(brand.logo);
+      setPreviewUrl(transformImageUrl(brand.logo));
       setSelectedBrand(brand);
     } else {
       setFormData({ name: '', logo: null });
@@ -253,7 +254,7 @@ const Brands = () => {
                     <TableCell className="admin-table-cell">
                       {brand.logo ? (
                         <Avatar
-                          src={brand.logo}
+                          src={transformImageUrl(brand.logo)}
                           alt={brand.name}
                           variant="rounded"
                           sx={{ width: 44, height: 44, border: '1px solid #EDE2D2', bgcolor: '#FAF7F2' }}

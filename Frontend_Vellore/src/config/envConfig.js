@@ -15,8 +15,7 @@
 const DEFAULT_ENV_MODE = 'live'; // 'live' | 'local'
 
 export const ENV_MODE = (
-  (typeof import.meta !== 'undefined' && import.meta?.env?.VITE_ENV_MODE) ||
-  (typeof process !== 'undefined' && process?.env?.VITE_ENV_MODE) ||
+  import.meta.env.VITE_ENV_MODE ||
   DEFAULT_ENV_MODE
 ).toLowerCase();
 
