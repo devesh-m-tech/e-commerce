@@ -1113,3 +1113,131 @@
     padding: 16px 20px;
   }
 }
+
+
+/* ── Dynamic Admin-Controlled Enhancements ── */
+.sds-deals-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #FFF1F2;
+  border: 1px solid #FECDD3;
+  color: #881337;
+  font-size: 14px;
+}
+
+.sds-deals-retry-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #881337;
+  background: #FFFFFF;
+  color: #881337;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sds-deals-retry-btn:hover {
+  background: #881337;
+  color: #FFFFFF;
+}
+
+.sds-empty-state-hero {
+  background: #FFFFFF;
+  border: 1px dashed #D7C6B2;
+  border-radius: 16px;
+  padding: 64px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sds-empty-state-hero h2 {
+  font-family: 'Playfair Display', Georgia, serif;
+  color: #330815;
+  margin: 0;
+  font-size: 26px;
+}
+
+.sds-empty-state-hero p {
+  color: #6A5B61;
+  max-width: 520px;
+  margin: 0 0 8px;
+}
+
+.sds-deal-summary-card.is-selected-deal {
+  border-color: #6D1734;
+  box-shadow: 0 0 0 2px rgba(109, 23, 52, 0.2), 0 10px 28px rgba(77, 14, 34, 0.12);
+}
+
+.sds-dsc-expiry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #8C6A28;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.sds-dsc-link-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.sds-active-deal-chip-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.sds-active-deal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 14px;
+  border-radius: 999px;
+  background: #F4E9EC;
+  border: 1px solid #D9BAC4;
+  color: #581126;
+  font-size: 13px;
+}
+
+.sds-active-deal-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #581126;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sds-prod-oos-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(40, 35, 33, 0.88);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}

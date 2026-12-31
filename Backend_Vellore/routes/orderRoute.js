@@ -90,6 +90,6 @@ router.get("/admin/returns", isAdminAuth, isAdmin, getAllReturnProducts);
 router.put("/admin/return/status", isAdminAuth, isAdmin, updateReturnStatus);
 
 //CRM
-router.get("/crm/orders", getAllOrders);
+router.get("/crm/orders", isAdminAuth, isAdmin, getAllOrders);
 
 export default router;

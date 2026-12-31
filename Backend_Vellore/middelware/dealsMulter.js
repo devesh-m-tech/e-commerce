@@ -19,10 +19,10 @@ const storage = multer.diskStorage({
     const extension = file.originalname.split(".").pop();
     const filename = `deal_${id}.${extension}`;
 
-    const allowedTypes = ["image/jpeg", "image/png", "image/gif"];
+    const allowedTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
     if (!allowedTypes.includes(file.mimetype)) {
       return cb(
-        new Error("Invalid file type. Only JPEG, PNG, and GIF are allowed.")
+        new Error("Invalid file type. Only JPEG, PNG, GIF, and WEBP are allowed.")
       );
     }
     cb(null, filename);

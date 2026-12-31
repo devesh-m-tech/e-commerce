@@ -26,9 +26,9 @@ const URL_PROFILES = {
     STOREFRONT_URL: 'http://localhost:3000',
   },
   live: {
-    API_URL: 'https://api.shrideepalayasilks.com/api',
-    SERVER_URL: 'https://api.shrideepalayasilks.com',
-    STOREFRONT_URL: 'https://shrideepalayasilks.com',
+    API_URL: import.meta.env.VITE_API_URL || 'https://api.shreedeepalayasilks.com/api',
+    SERVER_URL: import.meta.env.VITE_SERVER_URL || 'https://api.shreedeepalayasilks.com',
+    STOREFRONT_URL: import.meta.env.VITE_STOREFRONT_URL || 'https://shreedeepalayasilks.com',
   },
 };
 

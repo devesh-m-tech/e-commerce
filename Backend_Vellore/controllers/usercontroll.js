@@ -738,9 +738,15 @@ export const addToWishlist = async (req, res) => {
 
     // Find user and check if product with same variant is already in wishlist
     const user = await User.findById(userId);
-    const alreadyInWishlist = user.wishlist.some(
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    const alreadyInWishlist = (user.wishlist || []).some(
       (item) =>
-        item.product.toString() === productId &&
+        item.product?.toString() === productId &&
         (!variantId || item.variantId?.toString() === variantId)
     );
 
@@ -787,10 +793,16 @@ export const removeFromWishlist = async (req, res) => {
 
     // Find user and remove product with specific variant from wishlist
     const user = await User.findById(userId);
-    user.wishlist = user.wishlist.filter(
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    user.wishlist = (user.wishlist || []).filter(
       (item) =>
         !(
-          item.product.toString() === productId &&
+          item.product?.toString() === productId &&
           (!variantId || item.variantId?.toString() === variantId)
         )
     );
@@ -826,8 +838,22 @@ export const getWishlist = async (req, res) => {
           select: "size type stock price previousPrice offer status",
         });
 
+      if (!user) {
+        if (req.user.isAdmin) {
+          return res.status(200).json({
+            success: true,
+            count: 0,
+            products: [],
+          });
+        }
+        return res.status(404).json({
+          success: false,
+          message: "User not found",
+        });
+      }
+
       // Filter out any wishlist items where the product is null or undefined
-      const validWishlistItems = user.wishlist.filter((item) => item.product);
+      const validWishlistItems = (user.wishlist || []).filter((item) => item.product);
 
       const wishlistProducts = validWishlistItems.map((item) => ({
         _id: item.product._id,
@@ -836,7 +862,7 @@ export const getWishlist = async (req, res) => {
         pPrice: item.variantId ? item.variantId.price : item.product.pPrice,
         pPreviousPrice: item.variantId ? item.variantId.previousPrice : item.product.pPreviousPrice,
         pOffer: item.variantId ? item.variantId.offer : item.product.pOffer,
-        pImage: item.product.pImage[0],
+        pImage: Array.isArray(item.product.pImage) ? item.product.pImage[0] : item.product.pImage || "",
         pStock: item.variantId ? item.variantId.stock : item.product.pStock,
         pBrand: item.product.pBrand,
         inStock: item.variantId

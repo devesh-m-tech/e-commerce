@@ -16,6 +16,19 @@ const dealsSchema = new mongoose.Schema({
     type: String,
     required: [true, 'Image is required']
   },
+  badge: {
+    type: String,
+    trim: true,
+    default: 'Festive Deal'
+  },
+  isFeatured: {
+    type: Boolean,
+    default: false
+  },
+  priority: {
+    type: Number,
+    default: 0
+  },
   products: [{
     product: {
       type: mongoose.Schema.Types.ObjectId,
@@ -60,6 +73,7 @@ const dealsSchema = new mongoose.Schema({
 // Add index for better query performance
 dealsSchema.index({ 'products.product': 1 });
 dealsSchema.index({ status: 1 });
+dealsSchema.index({ isFeatured: -1, priority: -1, createdAt: -1 });
 dealsSchema.index({ startDate: 1, endDate: 1 });
 
 export const deals = mongoose.model('Deals', dealsSchema); 

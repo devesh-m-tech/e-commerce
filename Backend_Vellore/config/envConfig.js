@@ -43,8 +43,8 @@ const URL_PROFILES = {
     ],
   },
   live: {
-    API_BASE_URL: 'https://api.shrideepalayasilks.com',
-    STOREFRONT_URL: 'https://shrideepalayasilks.com',
+    API_BASE_URL: 'https://api.shreedeepalayasilks.com',
+    STOREFRONT_URL: 'https://shreedeepalayasilks.com',
     ALLOWED_ORIGINS: [
       'https://shrideepalayasilks.com',
       'https://www.shrideepalayasilks.com',

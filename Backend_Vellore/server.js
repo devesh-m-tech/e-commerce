@@ -96,7 +96,7 @@ app.use('/uploads/uploads', express.static(path.join(__dirname, 'uploads')));
 // Fallback for missing uploads: fetch from live CDN/server if file not found locally
 app.use('/uploads', async (req, res, next) => {
   try {
-    const liveUrl = `https://api.shrideepalayasilks.com/uploads${req.path}`;
+    const liveUrl = `https://api.shreedeepalayasilks.com/uploads${req.path}`;
     const liveRes = await fetch(liveUrl);
     if (liveRes.ok) {
       const contentType = liveRes.headers.get('content-type') || 'image/jpeg';

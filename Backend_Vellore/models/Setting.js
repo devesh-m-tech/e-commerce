@@ -130,6 +130,43 @@ const settingSchema = new mongoose.Schema(
         tag: { type: String, default: "Handloom Heritage" }
       }
     },
+    dealsPage: {
+      heroBadge: { type: String, default: "Festive Weaves & Heirloom Savings • Shri Deepaalaya Silks" },
+      heroTitle: { type: String, default: "Royal Handloom Offers & Festive Deals" },
+      heroSubtitle: {
+        type: String,
+        default: "Authentic handwoven pure silk sarees, auspicious wedding pattu, and handcrafted temple jewellery curated with limited-edition festive privileges directly from our Vellore vaults."
+      },
+      stats: {
+        type: [
+          {
+            value: { type: String, default: "" },
+            label: { type: String, default: "" }
+          }
+        ],
+        default: [
+          { value: "Up to 25% OFF", label: "Authentic Handlooms" },
+          { value: "100% Pure Silk", label: "Silk Mark Certified" },
+          { value: "24–48h Dispatch", label: "From Vellore Showroom" },
+          { value: "Free Insured Air", label: "On Eligible Orders" }
+        ]
+      },
+      spotlightRibbon: { type: String, default: "LIMITED EDITION" },
+      showSummaryCards: { type: Boolean, default: true },
+      summaryEyebrow: { type: String, default: "CELEBRATION CATALOG" },
+      summaryHeading: { type: String, default: "Active Store Offers & Collections" },
+      summarySubtitle: { type: String, default: "Special edition packages curated by our master handloom stylists in Vellore." },
+      productsEyebrow: { type: String, default: "HANDPICKED PIECES" },
+      productsHeading: { type: String, default: "Products with Exclusive Offer Pricing" },
+      productsSubtitle: { type: String, default: "Direct weaver prices on qualifying bridal sarees and heirloom accessories." },
+      showCouponsSection: { type: Boolean, default: true },
+      couponsEyebrow: { type: String, default: "COUPONS & COURTESIES" },
+      couponsHeading: { type: String, default: "Boutique Discount Codes" },
+      couponsSubtitle: { type: String, default: "Apply these promotional codes at checkout for instant order privileges." },
+      showGuaranteeStrip: { type: Boolean, default: true },
+      emptyTitle: { type: String, default: "No Active Deals Right Now" },
+      emptySubtitle: { type: String, default: "Our artisans are curating the next festive showcase. Explore our full collection or check back soon!" }
+    },
     updatedBy: {
       adminId: { type: mongoose.Schema.Types.ObjectId, ref: "Admin" },
       adminName: { type: String },
